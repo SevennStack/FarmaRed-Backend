@@ -31,3 +31,40 @@ git commit -m "KAN-XX: descripción clara"
 git push -u origin feature/KAN-XX-descripcion
 # abrir Pull Request hacia develop
 ```
+
+## Ejecutar en local
+
+Necesitas Java 17 o superior, Maven y la base de datos creada. Los pasos de la base están en `db/README.md`.
+
+1. Copia `.env.example` como `.env` y escribe el usuario y la contraseña de tu PostgreSQL.
+2. Levanta la API:
+
+```bash
+mvn spring-boot:run
+```
+
+3. Comprueba que responde en http://localhost:8080/api/estado.
+
+| Variable | Uso | Si no se define |
+|---|---|---|
+| `FARMARED_DB_URL` | Dirección de la base de datos | `jdbc:postgresql://localhost:5432/farmared` |
+| `FARMARED_DB_USUARIO` | Usuario de la base | Obligatoria |
+| `FARMARED_DB_CONTRASENA` | Contraseña de la base | Obligatoria |
+| `FARMARED_PUERTO` | Puerto de la API | `8080` |
+| `FARMARED_CORS_ORIGENES` | Orígenes del frontend, separados por coma | `http://localhost:4200` |
+
+Las pruebas no necesitan base de datos:
+
+```bash
+mvn test
+```
+
+## Estructura
+
+| Paquete | Capa |
+|---|---|
+| `presentacion` | Controladores REST. Solo usan `servicio`. |
+| `servicio` | Reglas de negocio. `servicio.dto` tiene los datos de entrada y salida. |
+| `repositorio` | Interfaces de acceso a datos. |
+| `dominio` | `dominio.modelo` y `dominio.excepcion`. No depende de las demás capas. |
+| `configuracion` | Apoyo transversal, no es una capa de negocio. |
