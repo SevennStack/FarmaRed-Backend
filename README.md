@@ -68,6 +68,10 @@ El mínimo se revisa en cada paquete de esas dos capas. Quedan fuera del cálcul
 - `configuracion`: es apoyo transversal, no una capa de negocio.
 - `repositorio`: son interfaces, sin código propio.
 
+## Integración continua
+
+El `Jenkinsfile` compila, prueba, revisa la cobertura y empaqueta los dos repositorios cada vez que cambia `develop`. La guía para crear el servidor está en [jenkins/README.md](jenkins/README.md).
+
 ## Estructura
 
 | Paquete | Capa |
