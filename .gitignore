@@ -1,0 +1,23 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.log
+hs_err_pid*
+.mvn/wrapper/maven-wrapper.jar
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+# Entorno y secretos
+.env
+*.env
+application-local.properties
+application-local.yml
+# SO
+.DS_Store
+Thumbs.db
