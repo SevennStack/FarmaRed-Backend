@@ -53,11 +53,20 @@ mvn spring-boot:run
 | `FARMARED_PUERTO` | Puerto de la API | `8080` |
 | `FARMARED_CORS_ORIGENES` | Orígenes del frontend, separados por coma | `http://localhost:4200` |
 
-Las pruebas no necesitan base de datos:
+## Pruebas y cobertura
 
-```bash
-mvn test
-```
+Las pruebas usan JUnit 5 y Mockito, y no necesitan base de datos.
+
+| Comando | Qué hace |
+|---|---|
+| `mvn test` | Ejecuta las pruebas y genera el reporte en `target/site/jacoco/index.html`. |
+| `mvn verify` | Además, falla si la cobertura de líneas de `servicio` o `dominio` baja de 80%. |
+
+El mínimo se revisa en cada paquete de esas dos capas. Quedan fuera del cálculo:
+
+- `presentacion`: solo recibe y responde JSON, sin reglas de negocio.
+- `configuracion`: es apoyo transversal, no una capa de negocio.
+- `repositorio`: son interfaces, sin código propio.
 
 ## Estructura
 
