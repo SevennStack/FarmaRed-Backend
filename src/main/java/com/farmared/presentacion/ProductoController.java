@@ -4,7 +4,9 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -29,5 +31,10 @@ public class ProductoController {
     @ResponseStatus(HttpStatus.CREATED)
     public DatosProducto registrar(@Valid @RequestBody SolicitudProducto datos) {
         return productos.registrar(datos);
+    }
+
+    @PutMapping("/{id}")
+    public DatosProducto modificar(@PathVariable("id") Long id, @Valid @RequestBody SolicitudProducto datos) {
+        return productos.modificar(id, datos);
     }
 }

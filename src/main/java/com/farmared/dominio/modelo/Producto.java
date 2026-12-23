@@ -35,6 +35,12 @@ public class Producto {
         this.activo = true;
     }
 
+    /** El precio nuevo no afecta las ventas anteriores: cada detalle de venta guarda el suyo. */
+    public void modificar(String codigo, String nombre, String presentacion, BigDecimal precio, String categoria,
+            boolean requiereReceta, int existenciaMinima) {
+        asignar(codigo, nombre, presentacion, precio, categoria, requiereReceta, existenciaMinima);
+    }
+
     /** Comprueba todo antes de cambiar algo, para conservar los datos anteriores si hay un error. */
     private void asignar(String codigo, String nombre, String presentacion, BigDecimal precio, String categoria,
             boolean requiereReceta, int existenciaMinima) {
