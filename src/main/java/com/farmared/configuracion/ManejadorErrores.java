@@ -17,9 +17,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.farmared.dominio.excepcion.CredencialesInvalidasException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.NoEncontradoException;
 import com.farmared.dominio.excepcion.ReglaNegocioException;
+import com.farmared.dominio.excepcion.UsuarioInactivoException;
 import com.farmared.servicio.dto.RespuestaError;
 
 /** Convierte cada excepción en una respuesta HTTP con el mismo formato. */
@@ -32,6 +34,18 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     @ResponseStatus(HttpStatus.CONFLICT)
     RespuestaError reglaViolada(ReglaNegocioException error) {
+        return respuesta(error);
+    }
+
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    RespuestaError credencialesInvalidas(CredencialesInvalidasException error) {
+        return respuesta(error);
+    }
+
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    RespuestaError usuarioInactivo(UsuarioInactivoException error) {
         return respuesta(error);
     }
 

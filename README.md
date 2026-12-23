@@ -36,7 +36,7 @@ git push -u origin feature/KAN-XX-descripcion
 
 Necesitas Java 17 o superior, Maven y la base de datos creada. Los pasos de la base están en `db/README.md`.
 
-1. Copia `.env.example` como `.env` y escribe el usuario y la contraseña de tu PostgreSQL.
+1. Copia `.env.example` como `.env` y completa sus datos.
 2. Levanta la API:
 
 ```bash
@@ -50,6 +50,7 @@ mvn spring-boot:run
 | `FARMARED_DB_URL` | Dirección de la base de datos | `jdbc:postgresql://localhost:5432/farmared` |
 | `FARMARED_DB_USUARIO` | Usuario de la base | Obligatoria |
 | `FARMARED_DB_CONTRASENA` | Contraseña de la base | Obligatoria |
+| `FARMARED_JWT_CLAVE` | Clave para firmar los tokens, de 32 caracteres o más | Obligatoria |
 | `FARMARED_PUERTO` | Puerto de la API | `8080` |
 | `FARMARED_CORS_ORIGENES` | Orígenes del frontend, separados por coma | `http://localhost:4200` |
 
