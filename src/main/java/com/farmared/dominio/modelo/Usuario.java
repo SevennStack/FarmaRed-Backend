@@ -11,6 +11,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 
+import com.farmared.dominio.excepcion.DatoInvalidoException;
+
 @Entity
 public class Usuario {
 
@@ -33,12 +35,24 @@ public class Usuario {
 
     public Usuario(String nombreCompleto, String nombreUsuario, String contrasenaCifrada, Rol rol,
             Sucursal sucursal) {
-        this.nombreCompleto = nombreCompleto;
+        this.nombreCompleto = nombreCompleto.strip();
         this.nombreUsuario = normalizar(nombreUsuario);
         this.contrasenaCifrada = contrasenaCifrada;
+        asignar(rol, sucursal);
+        this.activo = true;
+    }
+
+    /** Todos los roles llevan sucursal, excepto el administrador general (SUP-1). */
+    private void asignar(Rol rol, Sucursal sucursal) {
+        boolean administrador = rol == Rol.ADMINISTRADOR_GENERAL;
+        if (!administrador && sucursal == null) {
+            throw new DatoInvalidoException("sucursalId", "La sucursal es obligatoria para este rol.");
+        }
+        if (administrador && sucursal != null) {
+            throw new DatoInvalidoException("sucursalId", "El administrador general no lleva sucursal.");
+        }
         this.rol = rol;
         this.sucursal = sucursal;
-        this.activo = true;
     }
 
     /** "JPerez" y "jperez" son el mismo usuario. */
