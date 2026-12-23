@@ -1,5 +1,7 @@
 package com.farmared.servicio;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,17 @@ public class ProductoService {
 
     public ProductoService(ProductoRepository productos) {
         this.productos = productos;
+    }
+
+    /** Busca por código o nombre, y por categoría. Incluye los productos dados de baja. */
+    @Transactional(readOnly = true)
+    public List<DatosProducto> consultar(String texto, String categoria) {
+        return productos.buscar(texto.strip(), categoria.strip()).stream().map(DatosProducto::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> consultarCategorias() {
+        return productos.buscarCategorias();
     }
 
     @Transactional
