@@ -21,6 +21,7 @@ import com.farmared.dominio.excepcion.CredencialesInvalidasException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.NoEncontradoException;
 import com.farmared.dominio.excepcion.ReglaNegocioException;
+import com.farmared.dominio.excepcion.SesionInvalidaException;
 import com.farmared.dominio.excepcion.UsuarioInactivoException;
 import com.farmared.servicio.dto.RespuestaError;
 
@@ -40,6 +41,12 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     RespuestaError credencialesInvalidas(CredencialesInvalidasException error) {
+        return respuesta(error);
+    }
+
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    RespuestaError sesionInvalida(SesionInvalidaException error) {
         return respuesta(error);
     }
 

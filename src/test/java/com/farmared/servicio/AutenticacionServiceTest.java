@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.farmared.Datos;
 import com.farmared.dominio.excepcion.CredencialesInvalidasException;
+import com.farmared.dominio.excepcion.SesionInvalidaException;
 import com.farmared.dominio.excepcion.UsuarioInactivoException;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Sesion;
@@ -33,6 +35,7 @@ import com.farmared.repositorio.SesionRepository;
 import com.farmared.repositorio.UsuarioRepository;
 import com.farmared.servicio.dto.InicioSesion;
 import com.farmared.servicio.dto.SesionIniciada;
+import com.farmared.servicio.dto.UsuarioActual;
 
 @ExtendWith(MockitoExtension.class)
 class AutenticacionServiceTest {
@@ -134,5 +137,58 @@ class AutenticacionServiceTest {
         // Cuando falla su contraseña, entonces recibe el mismo error que si no existiera
         assertThrows(CredencialesInvalidasException.class,
                 () -> servicio.iniciarSesion(new InicioSesion("jperez", "otra-clave")));
+    }
+
+    @Test
+    void sesionAbierta_devuelveLosDatosActualesDelUsuario() {
+        // Dada una sesión abierta
+        Sesion sesion = sesionDe(cajero);
+
+        // Cuando se comprueba su token
+        UsuarioActual actual = servicio.comprobar("token");
+
+        // Entonces devuelve los datos del usuario y de su sesión
+        assertEquals(new UsuarioActual(1L, "jperez", Rol.CAJERO, 1L, sesion.getId()), actual);
+    }
+
+    // HU-02 C1 y C2
+    @Test
+    void despuesDeCerrarSesion_elMismoTokenEsRechazado() {
+        // Dada una sesión abierta
+        Sesion sesion = sesionDe(cajero);
+
+        // Cuando se cierra
+        servicio.cerrarSesion(sesion.getId());
+
+        // Entonces su token ya no sirve
+        assertThrows(SesionInvalidaException.class, () -> servicio.comprobar("token"));
+    }
+
+    @Test
+    void usuarioDesactivado_noPuedeSeguirUsandoSuToken() {
+        // Dado un usuario desactivado que todavía tiene una sesión abierta
+        sesionDe(cajero);
+        cajero.desactivar();
+
+        // Cuando usa su token, entonces se rechaza
+        assertThrows(SesionInvalidaException.class, () -> servicio.comprobar("token"));
+    }
+
+    @Test
+    void sesionQueNoExiste_esRechazada() {
+        // Dado un token cuya sesión no existe
+        UUID id = UUID.randomUUID();
+        when(tokens.leerSesion("token")).thenReturn(id);
+        when(sesiones.findById(id)).thenReturn(Optional.empty());
+
+        // Cuando se comprueba, entonces se rechaza
+        assertThrows(SesionInvalidaException.class, () -> servicio.comprobar("token"));
+    }
+
+    private Sesion sesionDe(Usuario usuario) {
+        Sesion sesion = new Sesion(usuario, AHORA, AHORA.plusHours(8));
+        when(tokens.leerSesion("token")).thenReturn(sesion.getId());
+        when(sesiones.findById(sesion.getId())).thenReturn(Optional.of(sesion));
+        return sesion;
     }
 }
