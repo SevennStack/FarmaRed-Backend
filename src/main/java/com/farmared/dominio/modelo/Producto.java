@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.ProductoInactivoException;
 
 @Entity
 public class Producto {
@@ -39,6 +40,18 @@ public class Producto {
     public void modificar(String codigo, String nombre, String presentacion, BigDecimal precio, String categoria,
             boolean requiereReceta, int existenciaMinima) {
         asignar(codigo, nombre, presentacion, precio, categoria, requiereReceta, existenciaMinima);
+    }
+
+    /** Baja lógica: el producto conserva sus lotes y ventas (RN-14). */
+    public void darDeBaja() {
+        activo = false;
+    }
+
+    /** Se usa antes de vender el producto o de registrarle un lote (RN-14). */
+    public void exigirActivo() {
+        if (!activo) {
+            throw new ProductoInactivoException(nombre);
+        }
     }
 
     /** Comprueba todo antes de cambiar algo, para conservar los datos anteriores si hay un error. */

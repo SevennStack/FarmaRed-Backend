@@ -40,6 +40,13 @@ public class ProductoService {
         return new DatosProducto(producto);
     }
 
+    @Transactional
+    public DatosProducto darDeBaja(Long id) {
+        Producto producto = buscar(id);
+        producto.darDeBaja();
+        return new DatosProducto(producto);
+    }
+
     private Producto buscar(Long id) {
         return productos.findById(id).orElseThrow(() -> new NoEncontradoException("El producto no existe."));
     }

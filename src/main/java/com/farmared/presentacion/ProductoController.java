@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -36,5 +37,10 @@ public class ProductoController {
     @PutMapping("/{id}")
     public DatosProducto modificar(@PathVariable("id") Long id, @Valid @RequestBody SolicitudProducto datos) {
         return productos.modificar(id, datos);
+    }
+
+    @PatchMapping("/{id}/baja")
+    public DatosProducto darDeBaja(@PathVariable("id") Long id) {
+        return productos.darDeBaja(id);
     }
 }
