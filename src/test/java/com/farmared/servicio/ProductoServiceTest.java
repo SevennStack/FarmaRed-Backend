@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,8 +16,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.farmared.Datos;
 import com.farmared.dominio.excepcion.DatoDuplicadoException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.NoEncontradoException;
+import com.farmared.dominio.modelo.Producto;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.servicio.dto.DatosProducto;
 import com.farmared.servicio.dto.SolicitudProducto;
@@ -62,6 +66,66 @@ class ProductoServiceTest {
         assertThrows(DatoInvalidoException.class,
                 () -> servicio.registrar(solicitud("MED-001", "Amoxicilina", "0")));
         verify(productos, never()).save(any());
+    }
+
+    // HU-07 C1 (la parte de las ventas se prueba en ese módulo)
+    @Test
+    void cambiarElPrecio_loGuardaEnElProducto() {
+        // Dado un producto de Q20.00
+        Producto producto = existente();
+
+        // Cuando se le cambia el precio a Q25.00
+        DatosProducto respuesta = servicio.modificar(3L, solicitud("MED-001", "Amoxicilina", "25.00"));
+
+        // Entonces el producto queda con el precio nuevo
+        assertEquals(new BigDecimal("25.00"), respuesta.precio());
+        assertEquals(new BigDecimal("25.00"), producto.getPrecio());
+    }
+
+    // HU-07 C2
+    @Test
+    void modificarSinNombre_indicaElCampoYConservaLosDatosAnteriores() {
+        // Dado un producto registrado
+        Producto producto = existente();
+
+        // Cuando se modifica sin nombre
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.modificar(3L, solicitud("MED-999", " ", "25.00")));
+
+        // Entonces se rechaza, indica el campo y conserva los datos anteriores
+        assertEquals("nombre", error.getCampo());
+        assertEquals("MED-001", producto.getCodigo());
+        assertEquals("Amoxicilina", producto.getNombre());
+        assertEquals(new BigDecimal("20.00"), producto.getPrecio());
+    }
+
+    @Test
+    void modificarConElCodigoDeOtroProducto_esRechazado() {
+        // Dado un producto y otro que ya usa el código nuevo
+        Producto producto = existente();
+        when(productos.existsByCodigoIgnoreCaseAndIdNot("MED-002", 3L)).thenReturn(true);
+
+        // Cuando se le cambia a ese código, entonces se rechaza y conserva el suyo
+        assertThrows(DatoDuplicadoException.class,
+                () -> servicio.modificar(3L, solicitud("MED-002", "Amoxicilina", "25.00")));
+        assertEquals("MED-001", producto.getCodigo());
+    }
+
+    @Test
+    void modificarUnProductoQueNoExiste_esRechazado() {
+        // Dado un producto que no existe
+        when(productos.findById(99L)).thenReturn(Optional.empty());
+
+        // Cuando se modifica, entonces se rechaza
+        assertThrows(NoEncontradoException.class,
+                () -> servicio.modificar(99L, solicitud("MED-001", "Amoxicilina", "25.00")));
+    }
+
+    private Producto existente() {
+        Producto producto = Datos.conId(new Producto("MED-001", "Amoxicilina", "Caja de 21",
+                new BigDecimal("20.00"), "Antibióticos", true, 10), 3);
+        when(productos.findById(3L)).thenReturn(Optional.of(producto));
+        return producto;
     }
 
     private static SolicitudProducto solicitud(String codigo, String nombre, String precio) {

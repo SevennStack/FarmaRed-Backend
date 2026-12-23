@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.farmared.dominio.excepcion.DatoDuplicadoException;
+import com.farmared.dominio.excepcion.NoEncontradoException;
 import com.farmared.dominio.modelo.Producto;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.servicio.dto.DatosProducto;
@@ -26,6 +27,21 @@ public class ProductoService {
             throw codigoRepetido();
         }
         return new DatosProducto(productos.save(producto));
+    }
+
+    @Transactional
+    public DatosProducto modificar(Long id, SolicitudProducto datos) {
+        Producto producto = buscar(id);
+        if (productos.existsByCodigoIgnoreCaseAndIdNot(datos.codigo().strip(), id)) {
+            throw codigoRepetido();
+        }
+        producto.modificar(datos.codigo(), datos.nombre(), datos.presentacion(), datos.precio(), datos.categoria(),
+                datos.requiereReceta(), datos.existenciaMinima());
+        return new DatosProducto(producto);
+    }
+
+    private Producto buscar(Long id) {
+        return productos.findById(id).orElseThrow(() -> new NoEncontradoException("El producto no existe."));
     }
 
     private static DatoDuplicadoException codigoRepetido() {
