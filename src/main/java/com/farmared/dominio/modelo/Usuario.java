@@ -60,6 +60,16 @@ public class Usuario {
         return nombreUsuario.strip().toLowerCase(Locale.ROOT);
     }
 
+    public void modificar(String nombreCompleto, String nombreUsuario, Rol rol, Sucursal sucursal) {
+        asignar(rol, sucursal);
+        this.nombreCompleto = nombreCompleto.strip();
+        this.nombreUsuario = normalizar(nombreUsuario);
+    }
+
+    public void cambiarContrasena(String contrasenaCifrada) {
+        this.contrasenaCifrada = contrasenaCifrada;
+    }
+
     /** El usuario no se borra, para conservar sus operaciones (SUP-2). */
     public void desactivar() {
         activo = false;
