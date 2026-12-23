@@ -11,5 +11,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     Optional<Usuario> findByNombreUsuario(String nombreUsuario);
 
+    boolean existsByNombreUsuario(String nombreUsuario);
+
     boolean existsByRol(Rol rol);
 }
