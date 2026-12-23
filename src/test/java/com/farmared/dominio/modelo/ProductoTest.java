@@ -1,6 +1,8 @@
 package com.farmared.dominio.modelo;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.ProductoInactivoException;
 
 class ProductoTest {
 
@@ -69,6 +72,27 @@ class ProductoTest {
 
         // Entonces se rechaza e indica cuál falta
         assertEquals(campo, error.getCampo());
+    }
+
+    @Test
+    void productoActivo_sePuedeUsar() {
+        // Dado un producto activo, cuando se exige que lo esté, entonces no hay error
+        assertDoesNotThrow(producto("MED-001", "Amoxicilina", "Caja", "48.00", "Antibióticos", 0)::exigirActivo);
+    }
+
+    // HU-08 C2 y C3 (se completan en ventas e inventario)
+    @Test
+    void productoDadoDeBaja_noSePuedeUsar() {
+        // Dado un producto activo
+        Producto producto = producto("MED-001", "Amoxicilina", "Caja", "48.00", "Antibióticos", 0);
+
+        // Cuando se da de baja
+        producto.darDeBaja();
+
+        // Entonces queda inactivo y ya no se puede usar
+        assertFalse(producto.isActivo());
+        ProductoInactivoException error = assertThrows(ProductoInactivoException.class, producto::exigirActivo);
+        assertEquals("El producto Amoxicilina está inactivo.", error.getMessage());
     }
 
     private static Producto producto(String codigo, String nombre, String presentacion, String precio,

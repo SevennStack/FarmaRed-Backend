@@ -1,6 +1,7 @@
 package com.farmared.servicio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -119,6 +120,17 @@ class ProductoServiceTest {
         // Cuando se modifica, entonces se rechaza
         assertThrows(NoEncontradoException.class,
                 () -> servicio.modificar(99L, solicitud("MED-001", "Amoxicilina", "25.00")));
+    }
+
+    // HU-08 C1
+    @Test
+    void darDeBaja_loMarcaInactivoSinBorrarlo() {
+        // Dado un producto activo
+        existente();
+
+        // Cuando se da de baja, entonces queda inactivo y no se borra
+        assertFalse(servicio.darDeBaja(3L).activo());
+        verify(productos, never()).delete(any());
     }
 
     private Producto existente() {
