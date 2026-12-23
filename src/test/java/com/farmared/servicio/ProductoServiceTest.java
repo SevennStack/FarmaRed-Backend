@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -133,9 +134,53 @@ class ProductoServiceTest {
         verify(productos, never()).delete(any());
     }
 
-    private Producto existente() {
-        Producto producto = Datos.conId(new Producto("MED-001", "Amoxicilina", "Caja de 21",
+    // HU-09 C1
+    @Test
+    void buscarPorParteDelNombre_devuelveLosDatosYElEstado() {
+        // Dado un producto que se llama Amoxicilina
+        when(productos.buscar("amox", "")).thenReturn(List.of(producto()));
+
+        // Cuando se busca por parte de su nombre, entonces devuelve sus datos y su estado
+        assertEquals(List.of(new DatosProducto(3L, "MED-001", "Amoxicilina", "Caja de 21", new BigDecimal("20.00"),
+                "Antibióticos", true, 10, true)), servicio.consultar(" amox ", ""));
+    }
+
+    // HU-09 C2
+    @Test
+    void filtrarPorCategoria_usaSoloEsaCategoria() {
+        // Dado un producto de la categoría Antibióticos
+        when(productos.buscar("", "Antibióticos")).thenReturn(List.of(producto()));
+
+        // Cuando se filtra solo por esa categoría, entonces aparece
+        assertEquals(1, servicio.consultar("", "Antibióticos").size());
+    }
+
+    // HU-09 C3
+    @Test
+    void buscarSinCoincidencias_devuelveUnaListaVacia() {
+        // Dado un texto que ningún producto tiene
+        when(productos.buscar("xyz", "")).thenReturn(List.of());
+
+        // Cuando se busca, entonces devuelve una lista vacía
+        assertEquals(List.of(), servicio.consultar("xyz", ""));
+    }
+
+    @Test
+    void consultarCategorias_devuelveLasQueYaSeUsan() {
+        // Dadas dos categorías en uso
+        when(productos.buscarCategorias()).thenReturn(List.of("Analgésicos", "Antibióticos"));
+
+        // Cuando se consultan, entonces devuelve las dos
+        assertEquals(List.of("Analgésicos", "Antibióticos"), servicio.consultarCategorias());
+    }
+
+    private static Producto producto() {
+        return Datos.conId(new Producto("MED-001", "Amoxicilina", "Caja de 21",
                 new BigDecimal("20.00"), "Antibióticos", true, 10), 3);
+    }
+
+    private Producto existente() {
+        Producto producto = producto();
         when(productos.findById(3L)).thenReturn(Optional.of(producto));
         return producto;
     }
