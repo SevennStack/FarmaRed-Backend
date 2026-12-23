@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,7 +22,11 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 import com.farmared.dominio.excepcion.SesionInvalidaException;
 import com.farmared.servicio.AutenticacionService;
 
+/**
+ * Pide un token en cada ruta. El rol permitido se indica en cada controlador con {@code @PreAuthorize}.
+ */
 @Configuration
+@EnableMethodSecurity
 public class SeguridadConfig {
 
     /** Toda ruta pide token, excepto las que se listan aquí. */
