@@ -51,8 +51,14 @@ mvn spring-boot:run
 | `FARMARED_DB_USUARIO` | Usuario de la base | Obligatoria |
 | `FARMARED_DB_CONTRASENA` | Contraseña de la base | Obligatoria |
 | `FARMARED_JWT_CLAVE` | Clave para firmar los tokens, de 32 caracteres o más | Obligatoria |
+| `FARMARED_ADMIN_USUARIO` | Usuario del administrador inicial | Obligatoria la primera vez |
+| `FARMARED_ADMIN_CONTRASENA` | Su contraseña, de 8 caracteres o más | Obligatoria la primera vez |
 | `FARMARED_PUERTO` | Puerto de la API | `8080` |
 | `FARMARED_CORS_ORIGENES` | Orígenes del frontend, separados por coma | `http://localhost:4200` |
+
+### Administrador inicial
+
+Si no hay ningún administrador general, la API lo crea al arrancar con `FARMARED_ADMIN_USUARIO` y `FARMARED_ADMIN_CONTRASENA`. Después de crearlo ya no usa esas variables, así que cambiarlas no cambia su contraseña.
 
 ## Pruebas y cobertura
 
