@@ -23,25 +23,31 @@ class EstadoControllerTest {
 
     @Test
     void consultarEstado_respondeActivo() throws Exception {
+        // Dada la API encendida, cuando se consulta su estado
         mockMvc.perform(get("/estado"))
+                // Entonces responde que está activa
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("activo"));
     }
 
     @Test
     void solicitudDesdeElFrontend_esPermitida() throws Exception {
+        // Dada una solicitud que viene del frontend, cuando el navegador pide permiso
         mockMvc.perform(options("/estado")
                         .header("Origin", "http://localhost:4200")
                         .header("Access-Control-Request-Method", "GET"))
+                // Entonces la API lo autoriza
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4200"));
     }
 
     @Test
     void solicitudDesdeOtroOrigen_esRechazada() throws Exception {
+        // Dada una solicitud que viene de otro sitio, cuando el navegador pide permiso
         mockMvc.perform(options("/estado")
                         .header("Origin", "http://otro-sitio.test")
                         .header("Access-Control-Request-Method", "GET"))
+                // Entonces la API lo rechaza
                 .andExpect(status().isForbidden());
     }
 }
