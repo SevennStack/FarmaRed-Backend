@@ -10,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -20,6 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import com.farmared.dominio.excepcion.CredencialesInvalidasException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.NoEncontradoException;
+import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.ReglaNegocioException;
 import com.farmared.dominio.excepcion.SesionInvalidaException;
 import com.farmared.dominio.excepcion.UsuarioInactivoException;
@@ -54,6 +56,19 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     @ResponseStatus(HttpStatus.FORBIDDEN)
     RespuestaError usuarioInactivo(UsuarioInactivoException error) {
         return respuesta(error);
+    }
+
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    RespuestaError operacionNoPermitida(OperacionNoPermitidaException error) {
+        return respuesta(error);
+    }
+
+    /** Spring la lanza cuando el rol no cumple el permiso del controlador. */
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    RespuestaError rolSinPermiso(AccessDeniedException error) {
+        return respuesta(new OperacionNoPermitidaException("Tu rol no permite hacer esta operación."));
     }
 
     @ExceptionHandler

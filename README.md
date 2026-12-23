@@ -60,6 +60,12 @@ mvn spring-boot:run
 
 Si no hay ningún administrador general, la API lo crea al arrancar con `FARMARED_ADMIN_USUARIO` y `FARMARED_ADMIN_CONTRASENA`. Después de crearlo ya no usa esas variables, así que cambiarlas no cambia su contraseña.
 
+### Permisos
+
+- Toda ruta pide el token en el encabezado `Authorization: Bearer <token>`, excepto `/estado` y `/autenticacion/inicio`.
+- El rol se indica en cada controlador con `@PreAuthorize`. Una prueba falla si un controlador nuevo no lo indica.
+- La sucursal se comprueba en la capa de servicio con `PermisoService.exigirSucursal`.
+
 ## Pruebas y cobertura
 
 Las pruebas usan JUnit 5 y Mockito, y no necesitan base de datos.
