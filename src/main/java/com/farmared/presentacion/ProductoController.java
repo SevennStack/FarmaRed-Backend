@@ -1,0 +1,33 @@
+package com.farmared.presentacion;
+
+import jakarta.validation.Valid;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.farmared.servicio.ProductoService;
+import com.farmared.servicio.dto.DatosProducto;
+import com.farmared.servicio.dto.SolicitudProducto;
+
+@RestController
+@RequestMapping("/productos")
+@PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
+public class ProductoController {
+
+    private final ProductoService productos;
+
+    public ProductoController(ProductoService productos) {
+        this.productos = productos;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public DatosProducto registrar(@Valid @RequestBody SolicitudProducto datos) {
+        return productos.registrar(datos);
+    }
+}

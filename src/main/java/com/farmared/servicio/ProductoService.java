@@ -1,0 +1,34 @@
+package com.farmared.servicio;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.farmared.dominio.excepcion.DatoDuplicadoException;
+import com.farmared.dominio.modelo.Producto;
+import com.farmared.repositorio.ProductoRepository;
+import com.farmared.servicio.dto.DatosProducto;
+import com.farmared.servicio.dto.SolicitudProducto;
+
+@Service
+public class ProductoService {
+
+    private final ProductoRepository productos;
+
+    public ProductoService(ProductoRepository productos) {
+        this.productos = productos;
+    }
+
+    @Transactional
+    public DatosProducto registrar(SolicitudProducto datos) {
+        Producto producto = new Producto(datos.codigo(), datos.nombre(), datos.presentacion(), datos.precio(),
+                datos.categoria(), datos.requiereReceta(), datos.existenciaMinima());
+        if (productos.existsByCodigoIgnoreCase(producto.getCodigo())) {
+            throw codigoRepetido();
+        }
+        return new DatosProducto(productos.save(producto));
+    }
+
+    private static DatoDuplicadoException codigoRepetido() {
+        return new DatoDuplicadoException("El código de producto ya existe.");
+    }
+}
