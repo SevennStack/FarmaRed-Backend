@@ -7,19 +7,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.web.servlet.MockMvc;
 
-import com.farmared.configuracion.CorsConfig;
-
-@WebMvcTest(controllers = EstadoController.class, properties = "farmared.cors.origenes=http://localhost:4200")
-@Import(CorsConfig.class)
-class EstadoControllerTest {
-
-    @Autowired
-    private MockMvc mockMvc;
+@WebMvcTest(EstadoController.class)
+class EstadoControllerTest extends PruebaDeControlador {
 
     @Test
     void consultarEstado_respondeActivo() throws Exception {
