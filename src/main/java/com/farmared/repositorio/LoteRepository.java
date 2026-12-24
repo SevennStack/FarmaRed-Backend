@@ -1,0 +1,33 @@
+package com.farmared.repositorio;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import com.farmared.dominio.modelo.Lote;
+
+public interface LoteRepository extends JpaRepository<Lote, Long> {
+
+    @Query("""
+            select l from Lote l
+            where l.sucursal.id = :sucursalId
+                and (:texto = '' or lower(l.numero) like lower(concat('%', :texto, '%'))
+                    or lower(l.producto.codigo) like lower(concat('%', :texto, '%'))
+                    or lower(l.producto.nombre) like lower(concat('%', :texto, '%')))
+                and (:proveedorId is null or l.proveedor.id = :proveedorId)
+            """)
+    Page<Lote> buscar(@Param("sucursalId") Long sucursalId, @Param("texto") String texto,
+            @Param("proveedorId") Long proveedorId, Pageable pagina);
+
+    boolean existsByProductoIdAndSucursalIdAndNumeroIgnoreCase(Long productoId, Long sucursalId, String numero);
+
+    @Query("""
+            select coalesce(sum(l.cantidad), 0) from Lote l
+            where l.producto.id = :productoId and l.sucursal.id = :sucursalId""")
+    Long sumarCantidad(@Param("productoId") Long productoId, @Param("sucursalId") Long sucursalId);
+}

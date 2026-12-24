@@ -1,0 +1,160 @@
+package com.farmared.servicio;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.data.domain.PageImpl;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.farmared.Datos;
+import com.farmared.dominio.excepcion.DatoDuplicadoException;
+import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.ProductoInactivoException;
+import com.farmared.dominio.modelo.Producto;
+import com.farmared.dominio.modelo.Proveedor;
+import com.farmared.dominio.modelo.Rol;
+import com.farmared.dominio.modelo.Sucursal;
+import com.farmared.repositorio.LoteRepository;
+import com.farmared.repositorio.ProductoRepository;
+import com.farmared.repositorio.ProveedorRepository;
+import com.farmared.repositorio.SucursalRepository;
+import com.farmared.servicio.dto.DatosLote;
+import com.farmared.servicio.dto.RegistroLote;
+import com.farmared.servicio.dto.UsuarioActual;
+
+@ExtendWith(MockitoExtension.class)
+class LoteServiceTest {
+
+    private static final LocalDate HOY = LocalDate.of(2026, 1, 10);
+
+    @Mock
+    private LoteRepository lotes;
+    @Mock
+    private ProductoRepository productos;
+    @Mock
+    private ProveedorRepository proveedores;
+    @Mock
+    private SucursalRepository sucursales;
+    private final PermisoService permisos = new PermisoService();
+    @Mock
+    private Clock reloj;
+    private LoteService servicio;
+
+    private Sucursal sucursal;
+    private Producto producto;
+    private Proveedor proveedor;
+    private UsuarioActual usuario;
+
+    @BeforeEach
+    void preparar() {
+        sucursal = Datos.sucursal(1, "Centro");
+        producto = Datos.conId(new Producto("MED-001", "Amoxicilina", "Caja de 21", new BigDecimal("20.00"),
+                "Antibióticos", false, 10), 3);
+        proveedor = Datos.conId(new Proveedor("Distribuidora", "123-4", "5555-0101"), 5);
+        usuario = new UsuarioActual(8L, "bodeguero.centro", Rol.BODEGUERO, 1L, UUID.randomUUID());
+        lenient().when(sucursales.findById(1L)).thenReturn(Optional.of(sucursal));
+        lenient().when(productos.findById(3L)).thenReturn(Optional.of(producto));
+        lenient().when(proveedores.findById(5L)).thenReturn(Optional.of(proveedor));
+        lenient().when(reloj.instant()).thenReturn(Instant.parse("2026-01-10T00:00:00Z"));
+        lenient().when(reloj.getZone()).thenReturn(ZoneOffset.UTC);
+        servicio = new LoteService(lotes, productos, proveedores, sucursales, permisos, reloj);
+    }
+
+    @Test
+    void registrarLote_guardaEnLaSucursalYDevuelveLaExistencia() {
+        when(lotes.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
+        when(lotes.sumarCantidad(3L, 1L)).thenReturn(100L);
+
+        DatosLote respuesta = servicio.registrar(solicitud(100, "2.50", HOY.plusDays(1)), usuario);
+
+        assertEquals("L-100", respuesta.numero());
+        assertEquals(100, respuesta.cantidad());
+        assertEquals(100, respuesta.existencia());
+        assertEquals(1L, respuesta.sucursalId());
+        verify(lotes).save(any());
+    }
+
+    @Test
+    void registrarLoteVencido_esRechazado() {
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.registrar(solicitud(100, "2.50", HOY.minusDays(1)), usuario));
+
+        assertEquals("fechaVencimiento", error.getCampo());
+        verify(lotes, never()).save(any());
+    }
+
+    @Test
+    void registrarLoteConCantidadCero_esRechazado() {
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.registrar(solicitud(0, "2.50", HOY.plusDays(1)), usuario));
+
+        assertEquals("cantidad", error.getCampo());
+        verify(lotes, never()).save(any());
+    }
+
+    @Test
+    void registrarLoteConCostoCero_esRechazado() {
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.registrar(solicitud(100, "0", HOY.plusDays(1)), usuario));
+
+        assertEquals("costo", error.getCampo());
+        verify(lotes, never()).save(any());
+    }
+
+    @Test
+    void registrarLoteRepetidoEnLaSucursal_esRechazado() {
+        when(lotes.existsByProductoIdAndSucursalIdAndNumeroIgnoreCase(3L, 1L, "L-100")).thenReturn(true);
+
+        assertThrows(DatoDuplicadoException.class,
+                () -> servicio.registrar(solicitud(100, "2.50", HOY.plusDays(1)), usuario));
+        verify(lotes, never()).save(any());
+    }
+
+    @Test
+    void registrarLoteDeProductoInactivo_esRechazado() {
+        producto.darDeBaja();
+
+        assertThrows(ProductoInactivoException.class,
+                () -> servicio.registrar(solicitud(100, "2.50", HOY.plusDays(1)), usuario));
+        verify(lotes, never()).save(any());
+    }
+
+    @Test
+    void registrarLote_quedaEnLaSucursalAutenticada() {
+        UsuarioActual deOtraSucursal = new UsuarioActual(8L, "bodeguero.norte", Rol.BODEGUERO, 2L, UUID.randomUUID());
+        when(sucursales.findById(2L)).thenReturn(Optional.of(Datos.sucursal(2, "Norte")));
+        when(lotes.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
+        when(lotes.sumarCantidad(3L, 2L)).thenReturn(100L);
+
+        assertEquals(2L, servicio.registrar(solicitud(100, "2.50", HOY.plusDays(1)), deOtraSucursal).sucursalId());
+    }
+
+    @Test
+    void consultarLotes_devuelveSoloLosDeLaSucursalAutenticada() {
+        when(lotes.buscar(any(), any(), any(), any())).thenReturn(new PageImpl<>(java.util.List.of()));
+
+        assertEquals(0, servicio.consultar(usuario, "", null, 0, 10).totalElementos());
+    }
+
+    private static RegistroLote solicitud(int cantidad, String costo, LocalDate vencimiento) {
+        return new RegistroLote(3L, " L-100 ", cantidad, new BigDecimal(costo), vencimiento, 5L);
+    }
+
+}

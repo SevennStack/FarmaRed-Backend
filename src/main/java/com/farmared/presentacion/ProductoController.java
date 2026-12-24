@@ -23,7 +23,6 @@ import com.farmared.servicio.dto.SolicitudProducto;
 
 @RestController
 @RequestMapping("/productos")
-@PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
 public class ProductoController {
 
     private final ProductoService productos;
@@ -33,28 +32,33 @@ public class ProductoController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'BODEGUERO')")
     public List<DatosProducto> consultar(@RequestParam(name = "texto", defaultValue = "") String texto,
             @RequestParam(name = "categoria", defaultValue = "") String categoria) {
         return productos.consultar(texto, categoria);
     }
 
     @GetMapping("/categorias")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'BODEGUERO')")
     public List<String> consultarCategorias() {
         return productos.consultarCategorias();
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
     @ResponseStatus(HttpStatus.CREATED)
     public DatosProducto registrar(@Valid @RequestBody SolicitudProducto datos) {
         return productos.registrar(datos);
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
     public DatosProducto modificar(@PathVariable("id") Long id, @Valid @RequestBody SolicitudProducto datos) {
         return productos.modificar(id, datos);
     }
 
     @PatchMapping("/{id}/baja")
+    @PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
     public DatosProducto darDeBaja(@PathVariable("id") Long id) {
         return productos.darDeBaja(id);
     }
