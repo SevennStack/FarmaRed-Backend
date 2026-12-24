@@ -19,8 +19,8 @@ public class Sucursal {
     }
 
     public Sucursal(String nombre, String direccion) {
-        this.nombre = nombre;
-        this.direccion = direccion;
+        this.nombre = nombre.strip();
+        this.direccion = direccion.strip();
     }
 
     public Long getId() {
