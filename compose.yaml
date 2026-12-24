@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-farmared}
+      POSTGRES_USER: ${POSTGRES_USER:-farmared}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-farmared_dev}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - farmared-db:/var/lib/postgresql/data
+      - ./db/01_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
+      - ./db/02_datos_ejemplo.sql:/docker-entrypoint-initdb.d/02_datos_ejemplo.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+    environment:
+      FARMARED_DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-farmared}
+      FARMARED_DB_USUARIO: ${POSTGRES_USER:-farmared}
+      FARMARED_DB_CONTRASENA: ${POSTGRES_PASSWORD:-farmared_dev}
+      FARMARED_JWT_CLAVE: ${FARMARED_JWT_CLAVE:-farmared-local-development-key-change-me-32}
+      FARMARED_ADMIN_USUARIO: ${FARMARED_ADMIN_USUARIO:-admin}
+      FARMARED_ADMIN_CONTRASENA: ${FARMARED_ADMIN_CONTRASENA:-Admin-2026}
+      FARMARED_CORS_ORIGENES: ${FARMARED_CORS_ORIGENES:-http://localhost:4200}
+    ports:
+      - '${BACKEND_PORT:-8080}:8080'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  farmared-db:
