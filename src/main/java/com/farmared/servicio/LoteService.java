@@ -1,0 +1,103 @@
+package com.farmared.servicio;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.farmared.dominio.excepcion.DatoDuplicadoException;
+import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.NoEncontradoException;
+import com.farmared.dominio.modelo.Lote;
+import com.farmared.dominio.modelo.Producto;
+import com.farmared.dominio.modelo.Proveedor;
+import com.farmared.dominio.modelo.Sucursal;
+import com.farmared.repositorio.LoteRepository;
+import com.farmared.repositorio.ProductoRepository;
+import com.farmared.repositorio.ProveedorRepository;
+import com.farmared.repositorio.SucursalRepository;
+import com.farmared.servicio.dto.DatosLote;
+import com.farmared.servicio.dto.RegistroLote;
+import com.farmared.servicio.dto.UsuarioActual;
+import com.farmared.servicio.dto.Pagina;
+
+@Service
+public class LoteService {
+
+    private final LoteRepository lotes;
+    private final ProductoRepository productos;
+    private final ProveedorRepository proveedores;
+    private final SucursalRepository sucursales;
+    private final PermisoService permisos;
+    private final Clock reloj;
+
+    public LoteService(LoteRepository lotes, ProductoRepository productos, ProveedorRepository proveedores,
+            SucursalRepository sucursales, PermisoService permisos, Clock reloj) {
+        this.lotes = lotes;
+        this.productos = productos;
+        this.proveedores = proveedores;
+        this.sucursales = sucursales;
+        this.permisos = permisos;
+        this.reloj = reloj;
+    }
+
+    @Transactional
+    public DatosLote registrar(RegistroLote datos, UsuarioActual usuario) {
+        Sucursal sucursal = buscarSucursal(usuario.sucursalId());
+        permisos.exigirSucursal(usuario, sucursal);
+        Producto producto = buscarProducto(datos.productoId());
+        producto.exigirActivo();
+        Proveedor proveedor = buscarProveedor(datos.proveedorId());
+        LocalDate hoy = LocalDate.now(reloj);
+        if (datos.fechaVencimiento().isBefore(hoy)) {
+            throw new DatoInvalidoException("fechaVencimiento", "El lote está vencido.");
+        }
+        if (lotes.existsByProductoIdAndSucursalIdAndNumeroIgnoreCase(producto.getId(), sucursal.getId(),
+                datos.numero().strip())) {
+            throw new DatoDuplicadoException("El lote ya existe para este producto en tu sucursal.");
+        }
+        Lote lote = new Lote(datos.numero(), datos.cantidad(), datos.costo(), datos.fechaVencimiento(), producto,
+                sucursal, proveedor);
+        Lote guardado = lotes.save(lote);
+        int existencia = lotes.sumarCantidad(producto.getId(), sucursal.getId()).intValue();
+        return new DatosLote(guardado, existencia);
+    }
+
+    @Transactional(readOnly = true)
+    public Pagina<DatosLote> consultar(UsuarioActual usuario, String texto, Long proveedorId, int pagina,
+            int tamanio) {
+        Sucursal sucursal = buscarSucursal(usuario.sucursalId());
+        permisos.exigirSucursal(usuario, sucursal);
+        int paginaSegura = Math.max(pagina, 0);
+        int tamanioSeguro = Math.min(Math.max(tamanio, 1), 50);
+        String textoSeguro = texto == null ? "" : texto.strip();
+        var resultado = lotes.buscar(sucursal.getId(), textoSeguro, proveedorId,
+                PageRequest.of(paginaSegura, tamanioSeguro, Sort.by("fechaVencimiento").ascending()
+                        .and(Sort.by("numero").ascending())))
+                .map(lote -> new DatosLote(lote,
+                        lotes.sumarCantidad(lote.getProducto().getId(), sucursal.getId()).intValue()));
+        return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
+                resultado.getNumber(), resultado.getSize());
+    }
+
+    private Sucursal buscarSucursal(Long id) {
+        if (id == null) {
+            throw new DatoInvalidoException("sucursalId", "Tu usuario no tiene una sucursal asignada.");
+        }
+        return sucursales.findById(id)
+                .orElseThrow(() -> new NoEncontradoException("La sucursal no existe."));
+    }
+
+    private Producto buscarProducto(Long id) {
+        return productos.findById(id)
+                .orElseThrow(() -> new DatoInvalidoException("productoId", "El producto elegido no existe."));
+    }
+
+    private Proveedor buscarProveedor(Long id) {
+        return proveedores.findById(id)
+                .orElseThrow(() -> new DatoInvalidoException("proveedorId", "El proveedor elegido no existe."));
+    }
+}

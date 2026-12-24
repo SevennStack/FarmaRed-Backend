@@ -3,7 +3,9 @@ package com.farmared.presentacion;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,6 +14,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.ResultActions;
+
+import java.util.List;
 
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.servicio.ProductoService;
@@ -61,6 +65,17 @@ class ProductoControllerTest extends PruebaDeControlador {
                 .andExpect(jsonPath("$.campos.length()").value(7));
 
         verifyNoInteractions(productos);
+    }
+
+    @Test
+    void bodeguero_puedeConsultarProductosParaRegistrarLotes() throws Exception {
+        conSesion(Rol.BODEGUERO);
+
+        when(productos.consultar("", "")).thenReturn(List.of());
+
+        mockMvc.perform(get("/productos").header("Authorization", TOKEN))
+                .andExpect(status().isOk());
+        verify(productos).consultar("", "");
     }
 
     private ResultActions registrar(String contenido) throws Exception {

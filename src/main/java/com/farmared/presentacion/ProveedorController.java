@@ -19,7 +19,6 @@ import com.farmared.servicio.dto.RegistroProveedor;
 
 @RestController
 @RequestMapping("/proveedores")
-@PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
 public class ProveedorController {
 
     private final ProveedorService proveedores;
@@ -29,11 +28,13 @@ public class ProveedorController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'BODEGUERO')")
     public List<DatosProveedor> consultar() {
         return proveedores.consultar();
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
     @ResponseStatus(HttpStatus.CREATED)
     public DatosProveedor registrar(@Valid @RequestBody RegistroProveedor datos) {
         return proveedores.registrar(datos);
