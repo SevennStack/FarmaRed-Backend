@@ -19,7 +19,6 @@ import com.farmared.servicio.dto.RegistroSucursal;
 
 @RestController
 @RequestMapping("/sucursales")
-@PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
 public class SucursalController {
 
     private final SucursalService sucursales;
@@ -29,11 +28,13 @@ public class SucursalController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'GERENTE')")
     public List<DatosSucursal> consultar() {
         return sucursales.consultar();
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMINISTRADOR_GENERAL')")
     @ResponseStatus(HttpStatus.CREATED)
     public DatosSucursal registrar(@Valid @RequestBody RegistroSucursal datos) {
         return sucursales.registrar(datos);
