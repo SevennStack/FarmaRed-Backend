@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -30,4 +31,12 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
             select coalesce(sum(l.cantidad), 0) from Lote l
             where l.producto.id = :productoId and l.sucursal.id = :sucursalId""")
     Long sumarCantidad(@Param("productoId") Long productoId, @Param("sucursalId") Long sucursalId);
+
+    /** Existencia que se puede trasladar: no cuenta los lotes vencidos antes de la fecha indicada. */
+    @Query("""
+            select coalesce(sum(l.cantidad), 0) from Lote l
+            where l.producto.id = :productoId and l.sucursal.id = :sucursalId
+                and l.fechaVencimiento >= :hoy""")
+    Long sumarCantidadVigente(@Param("productoId") Long productoId, @Param("sucursalId") Long sucursalId,
+            @Param("hoy") LocalDate hoy);
 }
