@@ -32,14 +32,14 @@ public class ProductoController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'BODEGUERO')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'GERENTE', 'BODEGUERO')")
     public List<DatosProducto> consultar(@RequestParam(name = "texto", defaultValue = "") String texto,
             @RequestParam(name = "categoria", defaultValue = "") String categoria) {
         return productos.consultar(texto, categoria);
     }
 
     @GetMapping("/categorias")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'BODEGUERO')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'GERENTE', 'BODEGUERO')")
     public List<String> consultarCategorias() {
         return productos.consultarCategorias();
     }

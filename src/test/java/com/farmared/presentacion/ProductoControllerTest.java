@@ -78,6 +78,31 @@ class ProductoControllerTest extends PruebaDeControlador {
         verify(productos).consultar("", "");
     }
 
+    // HU-22 C1
+    @Test
+    void gerente_puedeConsultarProductosParaSolicitarTraslados() throws Exception {
+        // Dado un gerente con sesión
+        conSesion(Rol.GERENTE);
+        when(productos.consultar("", "")).thenReturn(List.of());
+
+        // Cuando consulta los productos, entonces responde 200
+        mockMvc.perform(get("/productos").header("Authorization", TOKEN)).andExpect(status().isOk());
+
+        verify(productos).consultar("", "");
+    }
+
+    // HU-03 C2
+    @Test
+    void gerente_noPuedeCrearUnProducto() throws Exception {
+        // Dado un gerente con sesión
+        conSesion(Rol.GERENTE);
+
+        // Cuando registra un producto, entonces responde 403 y no se guarda nada
+        registrar(PRODUCTO).andExpect(status().isForbidden());
+
+        verifyNoInteractions(productos);
+    }
+
     private ResultActions registrar(String contenido) throws Exception {
         return mockMvc.perform(post("/productos").header("Authorization", TOKEN)
                 .contentType(MediaType.APPLICATION_JSON).content(contenido));
