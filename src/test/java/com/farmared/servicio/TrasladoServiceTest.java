@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,16 +27,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import com.farmared.Datos;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.EstadoTrasladoInvalidoException;
 import com.farmared.dominio.excepcion.ExistenciaInsuficienteException;
+import com.farmared.dominio.excepcion.NoEncontradoException;
+import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.ProductoInactivoException;
 import com.farmared.dominio.modelo.CambioEstadoTraslado;
 import com.farmared.dominio.modelo.EstadoTraslado;
 import com.farmared.dominio.modelo.Producto;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Sucursal;
+import com.farmared.dominio.modelo.Traslado;
 import com.farmared.dominio.modelo.Usuario;
 import com.farmared.repositorio.CambioEstadoTrasladoRepository;
 import com.farmared.repositorio.LoteRepository;
@@ -44,6 +52,8 @@ import com.farmared.repositorio.SucursalRepository;
 import com.farmared.repositorio.TrasladoRepository;
 import com.farmared.repositorio.UsuarioRepository;
 import com.farmared.servicio.dto.DatosTraslado;
+import com.farmared.servicio.dto.Pagina;
+import com.farmared.servicio.dto.RechazoTraslado;
 import com.farmared.servicio.dto.SolicitudTraslado;
 import com.farmared.servicio.dto.UsuarioActual;
 
@@ -69,6 +79,9 @@ class TrasladoServiceTest {
     private Producto producto;
     private Usuario responsable;
     private UsuarioActual gerente;
+    private Usuario responsableNorte;
+    private UsuarioActual gerenteNorte;
+    private Traslado pendiente;
 
     @BeforeEach
     void preparar() {
@@ -82,6 +95,12 @@ class TrasladoServiceTest {
         lenient().when(sucursales.findById(2L)).thenReturn(Optional.of(norte));
         lenient().when(productos.findById(3L)).thenReturn(Optional.of(producto));
         lenient().when(usuarios.getReferenceById(8L)).thenReturn(responsable);
+        // Del Norte al Centro: lo decide el gerente del Norte
+        responsableNorte = Datos.usuario(9, "gerente.norte", Rol.GERENTE, norte);
+        gerenteNorte = new UsuarioActual(9L, "gerente.norte", Rol.GERENTE, 2L, UUID.randomUUID());
+        pendiente = Datos.conId(new Traslado(20, producto, norte, centro), 7);
+        lenient().when(usuarios.getReferenceById(9L)).thenReturn(responsableNorte);
+        lenient().when(traslados.buscarParaCambiarEstado(7L)).thenReturn(Optional.of(pendiente));
         servicio = new TrasladoService(traslados, cambios, lotes, productos, sucursales, usuarios,
                 new PermisoService(), Clock.fixed(Instant.parse("2026-01-10T09:30:00Z"), ZoneOffset.UTC));
     }
@@ -182,6 +201,112 @@ class TrasladoServiceTest {
         assertThrows(DatoInvalidoException.class,
                 () -> servicio.solicitar(solicitud(2L, 3L, 20), sinSucursal));
         verifyNoInteractions(traslados, cambios);
+    }
+
+    // HU-23 C1
+    @Test
+    void aprobarTrasladoSolicitado_pasaAAprobado() {
+        // Dado un traslado solicitado de 20 unidades y 20 disponibles en el Norte
+        conExistenciaEnNorte(20);
+
+        // Cuando lo aprueba el gerente del Norte
+        DatosTraslado respuesta = servicio.aprobar(7L, gerenteNorte);
+
+        // Entonces pasa a aprobado y queda registrado quién lo aprobó y cuándo
+        assertEquals(EstadoTraslado.APROBADO, respuesta.estado());
+        assertEquals(EstadoTraslado.APROBADO, pendiente.getEstado());
+        verificarCambio(EstadoTraslado.APROBADO);
+        // Y los lotes solo se consultan, así que las existencias no cambian
+        verify(lotes).sumarCantidadVigente(3L, 2L, HOY);
+        verifyNoMoreInteractions(lotes);
+    }
+
+    // HU-23 C2
+    @Test
+    void rechazarTrasladoSolicitado_pasaARechazado() {
+        // Dado un traslado solicitado, cuando el gerente del Norte lo rechaza con un motivo
+        DatosTraslado respuesta = servicio.rechazar(7L, new RechazoTraslado(" Lo necesitamos aquí "), gerenteNorte);
+
+        // Entonces pasa a rechazado, conserva el motivo y queda registrado
+        assertEquals(EstadoTraslado.RECHAZADO, respuesta.estado());
+        assertEquals("Lo necesitamos aquí", respuesta.motivoRechazo());
+        verificarCambio(EstadoTraslado.RECHAZADO);
+        // Y ya no puede cambiar de estado
+        assertThrows(EstadoTrasladoInvalidoException.class, () -> servicio.aprobar(7L, gerenteNorte));
+        assertThrows(EstadoTrasladoInvalidoException.class,
+                () -> servicio.rechazar(7L, new RechazoTraslado("Otro motivo"), gerenteNorte));
+        assertEquals("Lo necesitamos aquí", pendiente.getMotivoRechazo());
+        verifyNoMoreInteractions(cambios);
+    }
+
+    // HU-23 C3
+    @Test
+    void aprobarSinExistencia_lanzaExcepcion() {
+        // Dado un traslado solicitado de 20 unidades, y que la existencia del Norte bajó a 19
+        conExistenciaEnNorte(19);
+
+        // Cuando se intenta aprobar
+        ExistenciaInsuficienteException error = assertThrows(ExistenciaInsuficienteException.class,
+                () -> servicio.aprobar(7L, gerenteNorte));
+
+        // Entonces indica la existencia actual, y el traslado sigue solicitado
+        assertTrue(error.getMessage().contains("Unidades disponibles: 19."));
+        assertEquals(EstadoTraslado.SOLICITADO, pendiente.getEstado());
+        verifyNoInteractions(cambios);
+    }
+
+    @Test
+    void gerenteDeOtraSucursal_noPuedeAprobarNiRechazar() {
+        // Dado un traslado que sale del Norte, cuando decide el gerente del Centro, que lo solicitó
+        assertThrows(OperacionNoPermitidaException.class, () -> servicio.aprobar(7L, gerente));
+        assertThrows(OperacionNoPermitidaException.class,
+                () -> servicio.rechazar(7L, new RechazoTraslado("No"), gerente));
+
+        // Entonces se rechaza y el traslado sigue solicitado
+        assertEquals(EstadoTraslado.SOLICITADO, pendiente.getEstado());
+        verifyNoInteractions(cambios, lotes);
+    }
+
+    @Test
+    void rechazarConMotivoVacio_esRechazadoYNoSeRegistra() {
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.rechazar(7L, new RechazoTraslado("  "), gerenteNorte));
+
+        assertEquals("motivo", error.getCampo());
+        assertEquals(EstadoTraslado.SOLICITADO, pendiente.getEstado());
+        verifyNoInteractions(cambios);
+    }
+
+    @Test
+    void decidirTrasladoInexistente_esRechazado() {
+        assertThrows(NoEncontradoException.class, () -> servicio.aprobar(99L, gerenteNorte));
+        assertThrows(NoEncontradoException.class,
+                () -> servicio.rechazar(99L, new RechazoTraslado("No"), gerenteNorte));
+    }
+
+    @Test
+    void consultarSolicitudes_devuelveSoloLasPendientesQueSalenDeSuSucursal() {
+        // Dada una solicitud pendiente en el Norte, y una página y un tamaño fuera de los límites
+        PageRequest pagina = PageRequest.of(0, 50, Sort.by("id"));
+        when(traslados.findByOrigenIdAndEstado(2L, EstadoTraslado.SOLICITADO, pagina))
+                .thenReturn(new PageImpl<>(List.of(pendiente), pagina, 1));
+
+        // Cuando consulta el gerente del Norte
+        Pagina<DatosTraslado> respuesta = servicio.consultarSolicitudes(gerenteNorte, -1, 500);
+
+        // Entonces recibe esa solicitud, con los límites corregidos
+        assertEquals(1, respuesta.totalElementos());
+        assertEquals(7L, respuesta.contenido().get(0).id());
+        assertEquals(50, respuesta.tamanio());
+    }
+
+    private void verificarCambio(EstadoTraslado estado) {
+        ArgumentCaptor<CambioEstadoTraslado> cambio = ArgumentCaptor.forClass(CambioEstadoTraslado.class);
+        verify(cambios).save(cambio.capture());
+        assertSame(pendiente, cambio.getValue().getTraslado());
+        assertEquals(estado, cambio.getValue().getEstado());
+        assertEquals(LocalDateTime.of(2026, 1, 10, 9, 30), cambio.getValue().getFechaHora());
+        assertSame(responsableNorte, cambio.getValue().getResponsable());
     }
 
     private void conExistenciaEnNorte(long existencia) {

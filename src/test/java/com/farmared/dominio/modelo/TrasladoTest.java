@@ -8,10 +8,14 @@ import java.math.BigDecimal;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.farmared.Datos;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.EstadoTrasladoInvalidoException;
 
 class TrasladoTest {
 
@@ -52,5 +56,58 @@ class TrasladoTest {
         // Entonces se rechaza e indica el campo y el motivo
         assertEquals("cantidad", error.getCampo());
         assertEquals("La cantidad debe ser mayor que cero.", error.getMessage());
+    }
+
+    // HU-23 C4
+    @Test
+    void aprobarORechazarTrasladoEnviado_lanzaExcepcion() {
+        // Dado un traslado enviado
+        Traslado traslado = trasladoEn(EstadoTraslado.ENVIADO);
+
+        // Cuando se intenta aprobar o rechazar
+        EstadoTrasladoInvalidoException alAprobar = assertThrows(EstadoTrasladoInvalidoException.class,
+                traslado::aprobar);
+        EstadoTrasladoInvalidoException alRechazar = assertThrows(EstadoTrasladoInvalidoException.class,
+                () -> traslado.rechazar("No hay suficiente"));
+
+        // Entonces se indica que solo se puede con uno solicitado, y sigue enviado
+        String mensaje = "Solo se puede aprobar o rechazar un traslado solicitado. Este traslado está enviado.";
+        assertEquals(mensaje, alAprobar.getMessage());
+        assertEquals(mensaje, alRechazar.getMessage());
+        assertEquals(EstadoTraslado.ENVIADO, traslado.getEstado());
+        assertNull(traslado.getMotivoRechazo());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EstadoTraslado.class, names = {"APROBADO", "RECIBIDO", "RECHAZADO"})
+    void aprobarORechazarOtroEstado_lanzaExcepcion(EstadoTraslado estado) {
+        // Dado un traslado que ya no está solicitado, cuando se aprueba o rechaza, entonces no cambia
+        Traslado traslado = trasladoEn(estado);
+
+        assertThrows(EstadoTrasladoInvalidoException.class, traslado::aprobar);
+        assertThrows(EstadoTrasladoInvalidoException.class, () -> traslado.rechazar("No hay suficiente"));
+        assertEquals(estado, traslado.getEstado());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void rechazarSinMotivo_lanzaExcepcionYSigueSolicitado(String motivo) {
+        // Dado un traslado solicitado
+        Traslado traslado = new Traslado(20, producto, norte, centro);
+
+        // Cuando se rechaza sin motivo
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class, () -> traslado.rechazar(motivo));
+
+        // Entonces indica el campo y sigue solicitado
+        assertEquals("motivo", error.getCampo());
+        assertEquals(EstadoTraslado.SOLICITADO, traslado.getEstado());
+    }
+
+    /** Todavía no hay una operación para llegar a todos los estados. */
+    private Traslado trasladoEn(EstadoTraslado estado) {
+        Traslado traslado = new Traslado(20, producto, norte, centro);
+        ReflectionTestUtils.setField(traslado, "estado", estado);
+        return traslado;
     }
 }

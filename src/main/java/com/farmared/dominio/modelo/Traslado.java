@@ -1,5 +1,7 @@
 package com.farmared.dominio.modelo;
 
+import java.util.Locale;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.EstadoTrasladoInvalidoException;
 
 @Entity
 public class Traslado {
@@ -47,6 +50,30 @@ public class Traslado {
         this.origen = origen;
         this.destino = destino;
         this.estado = EstadoTraslado.SOLICITADO;
+    }
+
+    /** Antes hay que comprobar la existencia del origen (RN-6). Aprobar no mueve existencias. */
+    public void aprobar() {
+        exigirSolicitado();
+        estado = EstadoTraslado.APROBADO;
+    }
+
+    /** Un traslado rechazado ya no cambia de estado. */
+    public void rechazar(String motivo) {
+        exigirSolicitado();
+        if (motivo == null || motivo.isBlank()) {
+            throw new DatoInvalidoException("motivo", "Escribe el motivo del rechazo.");
+        }
+        motivoRechazo = motivo.strip();
+        estado = EstadoTraslado.RECHAZADO;
+    }
+
+    /** Solo se aprueba o rechaza un traslado solicitado (RN-5, SUP-9). */
+    public void exigirSolicitado() {
+        if (estado != EstadoTraslado.SOLICITADO) {
+            throw new EstadoTrasladoInvalidoException("Solo se puede aprobar o rechazar un traslado solicitado."
+                    + " Este traslado está " + estado.name().toLowerCase(Locale.ROOT) + ".");
+        }
     }
 
     public Long getId() {
