@@ -6,15 +6,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -22,18 +28,32 @@ import com.farmared.Datos;
 import com.farmared.dominio.excepcion.DatoDuplicadoException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.NoEncontradoException;
+import com.farmared.dominio.modelo.ExistenciaProducto;
 import com.farmared.dominio.modelo.Producto;
+import com.farmared.dominio.modelo.Rol;
 import com.farmared.repositorio.ProductoRepository;
+import com.farmared.repositorio.SucursalRepository;
+import com.farmared.servicio.dto.DatosAlertaProducto;
 import com.farmared.servicio.dto.DatosProducto;
 import com.farmared.servicio.dto.SolicitudProducto;
+import com.farmared.servicio.dto.UsuarioActual;
 
 @ExtendWith(MockitoExtension.class)
 class ProductoServiceTest {
 
+    private static final LocalDate HOY = LocalDate.of(2026, 1, 10);
+
     @Mock
     private ProductoRepository productos;
-    @InjectMocks
+    @Mock
+    private SucursalRepository sucursales;
     private ProductoService servicio;
+
+    @BeforeEach
+    void preparar() {
+        Clock reloj = Clock.fixed(Instant.parse("2026-01-10T00:00:00Z"), ZoneOffset.UTC);
+        servicio = new ProductoService(productos, sucursales, new PermisoService(), reloj);
+    }
 
     // HU-06 C1
     @Test
@@ -172,6 +192,72 @@ class ProductoServiceTest {
 
         // Cuando se consultan, entonces devuelve las dos
         assertEquals(List.of("Analgésicos", "Antibióticos"), servicio.consultarCategorias());
+    }
+
+    // HU-15 C1
+    @Test
+    void existenciaMenorQueElMinimo_apareceConSuExistenciaYSuMinimo() {
+        // Dado un producto con mínimo de 20 del que quedan 19
+        conExistencia(19);
+
+        // Cuando se consultan las alertas, entonces aparece con su existencia y su mínimo
+        assertEquals(List.of(new DatosAlertaProducto(9L, "MED-009", "Suero oral", "Sobre", 19, 20)),
+                servicio.consultarAlertas(gerente(1L)));
+    }
+
+    // HU-15 C2
+    @Test
+    void existenciaIgualAlMinimo_noAparece() {
+        // Dado un producto con mínimo de 20 del que quedan 20
+        conExistencia(20);
+
+        // Cuando se consultan las alertas, entonces no aparece
+        assertEquals(List.of(), servicio.consultarAlertas(gerente(1L)));
+    }
+
+    // HU-15 C3 (la suma de los lotes la hace la consulta, que recibe la fecha de hoy)
+    @Test
+    void consultarAlertas_pideLaExistenciaVigenteHoyDeSuSucursal() {
+        // Dado un producto de la sucursal Norte con 15 unidades vigentes; las vencidas no se cuentan
+        when(sucursales.findById(2L)).thenReturn(Optional.of(Datos.sucursal(2, "Norte")));
+        when(productos.buscarExistencias(2L, HOY)).thenReturn(List.of(new ExistenciaProducto(suero(), 15)));
+
+        // Cuando el gerente de Norte consulta las alertas, entonces aparece con 15
+        assertEquals(15, servicio.consultarAlertas(gerente(2L)).get(0).existencia());
+    }
+
+    @Test
+    void consultarAlertasSinSucursal_esRechazado() {
+        // Dado un usuario sin sucursal, cuando consulta las alertas
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.consultarAlertas(gerente(null)));
+
+        // Entonces se rechaza y no se consulta ningún producto
+        assertEquals("sucursalId", error.getCampo());
+        verifyNoInteractions(productos);
+    }
+
+    @Test
+    void consultarAlertasDeUnaSucursalQueNoExiste_esRechazado() {
+        // Dada una sucursal que no existe
+        when(sucursales.findById(99L)).thenReturn(Optional.empty());
+
+        // Cuando se consultan sus alertas, entonces se rechaza
+        assertThrows(NoEncontradoException.class, () -> servicio.consultarAlertas(gerente(99L)));
+    }
+
+    private void conExistencia(long existencia) {
+        when(sucursales.findById(1L)).thenReturn(Optional.of(Datos.sucursal(1, "Centro")));
+        when(productos.buscarExistencias(1L, HOY)).thenReturn(List.of(new ExistenciaProducto(suero(), existencia)));
+    }
+
+    private static Producto suero() {
+        return Datos.conId(new Producto("MED-009", "Suero oral", "Sobre", new BigDecimal("12.00"),
+                "Gastrointestinales", false, 20), 9);
+    }
+
+    private static UsuarioActual gerente(Long sucursalId) {
+        return new UsuarioActual(1L, "gerente", Rol.GERENTE, sucursalId, UUID.randomUUID());
     }
 
     private static Producto producto() {
