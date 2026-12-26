@@ -1,14 +1,14 @@
 package com.farmared.repositorio;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.farmared.dominio.modelo.Lote;
 
@@ -46,4 +46,28 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
             where l.sucursal.id = :sucursalId and l.cantidad > 0 and l.fechaVencimiento <= :limite
             order by l.fechaVencimiento, p.nombre, l.numero""")
     List<Lote> buscarAlertas(@Param("sucursalId") Long sucursalId, @Param("limite") LocalDate limite);
+
+    @Query("""
+            select p.id as id, p.codigo as codigo, p.nombre as nombre, p.presentacion as presentacion,
+                p.precio as precio, p.requiereReceta as requiereReceta, sum(l.cantidad) as existencia
+            from Lote l join l.producto p
+            where l.sucursal.id = :sucursalId and l.fechaVencimiento >= :hoy and l.cantidad > 0
+                and p.activo = true
+                and (:texto = '' or locate(lower(:texto), lower(p.codigo)) > 0
+                    or locate(lower(:texto), lower(p.nombre)) > 0)
+            group by p.id, p.codigo, p.nombre, p.presentacion, p.precio, p.requiereReceta
+            order by p.nombre, p.codigo
+            """)
+    List<ExistenciaParaVenta> buscarProductosParaVenta(@Param("sucursalId") Long sucursalId,
+            @Param("hoy") LocalDate hoy, @Param("texto") String texto);
+
+    interface ExistenciaParaVenta {
+        Long getId();
+        String getCodigo();
+        String getNombre();
+        String getPresentacion();
+        BigDecimal getPrecio();
+        boolean getRequiereReceta();
+        Long getExistencia();
+    }
 }
