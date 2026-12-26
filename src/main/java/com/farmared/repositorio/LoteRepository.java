@@ -39,4 +39,11 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
                 and l.fechaVencimiento >= :hoy""")
     Long sumarCantidadVigente(@Param("productoId") Long productoId, @Param("sucursalId") Long sucursalId,
             @Param("hoy") LocalDate hoy);
+
+    /** Lotes con existencia que ya vencieron o que vencen hasta la fecha límite, primero el que vence antes. */
+    @Query("""
+            select l from Lote l join fetch l.producto p
+            where l.sucursal.id = :sucursalId and l.cantidad > 0 and l.fechaVencimiento <= :limite
+            order by l.fechaVencimiento, p.nombre, l.numero""")
+    List<Lote> buscarAlertas(@Param("sucursalId") Long sucursalId, @Param("limite") LocalDate limite);
 }

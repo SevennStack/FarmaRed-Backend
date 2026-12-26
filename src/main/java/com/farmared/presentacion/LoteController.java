@@ -1,5 +1,7 @@
 package com.farmared.presentacion;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 
 import com.farmared.servicio.LoteService;
+import com.farmared.servicio.dto.DatosAlertaLote;
 import com.farmared.servicio.dto.DatosLote;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
@@ -37,6 +40,13 @@ public class LoteController {
             @RequestParam(name = "pagina", defaultValue = "0") int pagina,
             @RequestParam(name = "tamanio", defaultValue = "10") int tamanio) {
         return lotes.consultar(usuario, texto, proveedorId, pagina, tamanio);
+    }
+
+    /** Solo del gerente: este permiso reemplaza al de la clase. */
+    @GetMapping("/alertas")
+    @PreAuthorize("hasRole('GERENTE')")
+    public List<DatosAlertaLote> consultarAlertas(@AuthenticationPrincipal UsuarioActual usuario) {
+        return lotes.consultarAlertas(usuario);
     }
 
     @PostMapping

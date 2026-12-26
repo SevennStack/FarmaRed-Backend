@@ -1,6 +1,7 @@
 package com.farmared.configuracion;
 
 import java.time.Clock;
+import java.time.ZoneId;
 
 import jakarta.servlet.DispatcherType;
 
@@ -58,9 +59,12 @@ public class SeguridadConfig {
         return new BCryptPasswordEncoder();
     }
 
-    /** Los servicios piden la hora aquí, para que las pruebas puedan fijarla. */
+    /**
+     * Los servicios piden la hora aquí, para que las pruebas puedan fijarla. La zona no depende del servidor: uno en
+     * UTC cambiaría de día a las 18:00 y daría por vencido un lote que todavía se puede vender.
+     */
     @Bean
     Clock reloj() {
-        return Clock.systemDefaultZone();
+        return Clock.system(ZoneId.of("America/Guatemala"));
     }
 }

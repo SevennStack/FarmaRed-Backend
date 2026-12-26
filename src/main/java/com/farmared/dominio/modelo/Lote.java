@@ -2,6 +2,7 @@ package com.farmared.dominio.modelo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -14,6 +15,9 @@ import com.farmared.dominio.excepcion.DatoInvalidoException;
 
 @Entity
 public class Lote {
+
+    /** Días de anticipación con los que se avisa que un lote vence (RN-16). */
+    public static final int DIAS_DE_ALERTA = 30;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -52,6 +56,16 @@ public class Lote {
         this.producto = producto;
         this.sucursal = sucursal;
         this.proveedor = proveedor;
+    }
+
+    /** Cero si vence hoy; negativo si ya venció. */
+    public long diasRestantes(LocalDate hoy) {
+        return ChronoUnit.DAYS.between(hoy, fechaVencimiento);
+    }
+
+    /** Se puede vender hasta el día de su vencimiento inclusive; al día siguiente está vencido (SUP-5). */
+    public EstadoAlerta estadoAlerta(LocalDate hoy) {
+        return fechaVencimiento.isBefore(hoy) ? EstadoAlerta.VENCIDO : EstadoAlerta.POR_VENCER;
     }
 
     public Long getId() {
