@@ -6,19 +6,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.List;
 
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.servicio.ProductoService;
+import com.farmared.servicio.dto.DatosAlertaProducto;
+import com.farmared.servicio.dto.UsuarioActual;
 
 @WebMvcTest(ProductoController.class)
 class ProductoControllerTest extends PruebaDeControlador {
@@ -99,6 +105,35 @@ class ProductoControllerTest extends PruebaDeControlador {
 
         // Cuando registra un producto, entonces responde 403 y no se guarda nada
         registrar(PRODUCTO).andExpect(status().isForbidden());
+
+        verifyNoInteractions(productos);
+    }
+
+    // HU-15 C1
+    @Test
+    void gerente_consultaLosProductosBajoElMinimo() throws Exception {
+        // Dado un gerente con sesión y un producto con 19 unidades y mínimo de 20
+        UsuarioActual gerente = conSesion(Rol.GERENTE);
+        when(productos.consultarAlertas(gerente))
+                .thenReturn(List.of(new DatosAlertaProducto(9L, "MED-009", "Suero oral", "Sobre", 19, 20)));
+
+        // Cuando consulta las alertas
+        mockMvc.perform(get("/productos/alertas").header("Authorization", TOKEN))
+                // Entonces recibe el producto con su existencia y su mínimo
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        [{"id": 9, "codigo": "MED-009", "nombre": "Suero oral", "presentacion": "Sobre",
+                          "existencia": 19, "existenciaMinima": 20}]""", JsonCompareMode.STRICT));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Rol.class, names = "GERENTE", mode = EnumSource.Mode.EXCLUDE)
+    void otroRol_noPuedeConsultarLasAlertas(Rol rol) throws Exception {
+        // Dado un usuario que no es gerente
+        conSesion(rol);
+
+        // Cuando consulta las alertas, entonces responde 403 y no se consulta nada
+        mockMvc.perform(get("/productos/alertas").header("Authorization", TOKEN)).andExpect(status().isForbidden());
 
         verifyNoInteractions(productos);
     }

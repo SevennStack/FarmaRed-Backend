@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,8 +19,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.farmared.servicio.ProductoService;
+import com.farmared.servicio.dto.DatosAlertaProducto;
 import com.farmared.servicio.dto.DatosProducto;
 import com.farmared.servicio.dto.SolicitudProducto;
+import com.farmared.servicio.dto.UsuarioActual;
 
 @RestController
 @RequestMapping("/productos")
@@ -42,6 +45,12 @@ public class ProductoController {
     @PreAuthorize("hasAnyRole('ADMINISTRADOR_GENERAL', 'GERENTE', 'BODEGUERO')")
     public List<String> consultarCategorias() {
         return productos.consultarCategorias();
+    }
+
+    @GetMapping("/alertas")
+    @PreAuthorize("hasRole('GERENTE')")
+    public List<DatosAlertaProducto> consultarAlertas(@AuthenticationPrincipal UsuarioActual usuario) {
+        return productos.consultarAlertas(usuario);
     }
 
     @PostMapping
