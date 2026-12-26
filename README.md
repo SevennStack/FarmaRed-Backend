@@ -32,6 +32,27 @@ git push -u origin feature/KAN-XX-descripcion
 # abrir Pull Request hacia develop
 ```
 
+## Ejecutar con Docker Compose
+
+Coloca los clones `FarmaRed-Backend` y `FarmaRed-Frontend` en la misma carpeta. Desde `FarmaRed-Backend`, ejecuta:
+
+```bash
+docker compose up --build
+```
+
+La web queda en http://localhost:4200. Nginx sirve Angular y reenvía `/api` al backend. PostgreSQL
+usa un volumen persistente y carga los datos de ejemplo cuando inicializa un volumen vacío.
+Puedes ajustar los puertos publicados con `FRONTEND_PORT`, `BACKEND_PORT` y `POSTGRES_PORT` en tu
+`.env` local. Los valores predeterminados están en [`.env.example`](.env.example).
+Para arrancar únicamente la API y PostgreSQL, ejecuta `docker compose up --build backend`.
+
+Si Buildx pide `fs.read` en macOS y la ruta de los clones contiene tildes, normaliza el directorio
+lógico para esa ejecución:
+
+```bash
+PWD="$(python3 -c 'import os, unicodedata; print(unicodedata.normalize("NFC", os.getcwd()))')" docker compose up --build
+```
+
 ## Ejecutar en local
 
 Necesitas Java 17 o superior, Maven y la base de datos creada. Los pasos de la base están en `db/README.md`.
