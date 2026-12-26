@@ -17,6 +17,7 @@ import jakarta.validation.Valid;
 
 import com.farmared.servicio.LoteService;
 import com.farmared.servicio.dto.DatosAlertaLote;
+import com.farmared.servicio.dto.DatosExistencia;
 import com.farmared.servicio.dto.DatosLote;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
@@ -40,6 +41,14 @@ public class LoteController {
             @RequestParam(name = "pagina", defaultValue = "0") int pagina,
             @RequestParam(name = "tamanio", defaultValue = "10") int tamanio) {
         return lotes.consultar(usuario, texto, proveedorId, pagina, tamanio);
+    }
+
+    @GetMapping("/existencias")
+    @PreAuthorize("hasRole('GERENTE')")
+    public List<DatosExistencia> consultarExistencias(
+            @RequestParam(name = "productoId", required = false) Long productoId,
+            @RequestParam(name = "sucursalId", required = false) Long sucursalId) {
+        return lotes.consultarExistencias(productoId, sucursalId);
     }
 
     /** Solo del gerente: este permiso reemplaza al de la clase. */
