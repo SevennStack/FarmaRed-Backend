@@ -4,15 +4,29 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.farmared.dominio.modelo.Lote;
 
 public interface LoteRepository extends JpaRepository<Lote, Long> {
+
+    /** Bloquea la existencia vendible hasta registrar o revertir la venta. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select l from Lote l
+            where l.sucursal.id = :sucursalId and l.producto.id = :productoId
+                and l.fechaVencimiento >= :hoy and l.cantidad > 0
+            order by l.fechaVencimiento, l.id
+            """)
+    List<Lote> buscarParaVenta(@Param("sucursalId") Long sucursalId, @Param("productoId") Long productoId,
+            @Param("hoy") LocalDate hoy);
 
     @Query("""
             select l from Lote l

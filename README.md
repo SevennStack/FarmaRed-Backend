@@ -81,6 +81,20 @@ El mínimo se revisa en cada paquete de esas dos capas. Quedan fuera del cálcul
 - `configuracion`: es apoyo transversal, no una capa de negocio.
 - `repositorio`: son interfaces, sin código propio.
 
+### Pruebas de venta con PostgreSQL
+
+`VentaPostgresTest` comprueba el registro por HTTP, el reparto FEFO, los lotes que vencen hoy y la reversión ante
+ventas concurrentes. Arranca una API de prueba en un puerto aleatorio y usa la base descartable
+`farmared_kan49_test` en el puerto 5434.
+
+```bash
+POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas up -d --wait db
+FARMARED_KAN49_POSTGRES=true mvn verify
+POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas down
+```
+
+La suite de PostgreSQL requiere los datos de ejemplo que carga Compose al inicializar su volumen.
+
 ## Integración continua
 
 El `Jenkinsfile` compila, prueba, revisa la cobertura y empaqueta los dos repositorios cada vez que cambia `develop`. La guía para crear el servidor está en [jenkins/README.md](jenkins/README.md).
