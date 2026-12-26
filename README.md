@@ -42,7 +42,8 @@ docker compose up --build
 
 La web queda en http://localhost:4200. Nginx sirve Angular y reenvía `/api` al backend. PostgreSQL
 usa un volumen persistente y carga los datos de ejemplo cuando inicializa un volumen vacío.
-Puedes ajustar los puertos publicados con `FRONTEND_PORT`, `BACKEND_PORT` y `POSTGRES_PORT`.
+Puedes ajustar los puertos publicados con `FRONTEND_PORT`, `BACKEND_PORT` y `POSTGRES_PORT` en tu
+`.env` local. Los valores predeterminados están en [`.env.example`](.env.example).
 Para arrancar únicamente la API y PostgreSQL, ejecuta `docker compose up --build backend`.
 
 Si Buildx pide `fs.read` en macOS y la ruta de los clones contiene tildes, normaliza el directorio
