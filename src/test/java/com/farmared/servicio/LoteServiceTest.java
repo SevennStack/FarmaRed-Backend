@@ -2,9 +2,11 @@ package com.farmared.servicio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
 
@@ -13,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +30,8 @@ import com.farmared.Datos;
 import com.farmared.dominio.excepcion.DatoDuplicadoException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.ProductoInactivoException;
+import com.farmared.dominio.modelo.EstadoAlerta;
+import com.farmared.dominio.modelo.Lote;
 import com.farmared.dominio.modelo.Producto;
 import com.farmared.dominio.modelo.Proveedor;
 import com.farmared.dominio.modelo.Rol;
@@ -35,6 +40,7 @@ import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.ProveedorRepository;
 import com.farmared.repositorio.SucursalRepository;
+import com.farmared.servicio.dto.DatosAlertaLote;
 import com.farmared.servicio.dto.DatosLote;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
@@ -151,6 +157,66 @@ class LoteServiceTest {
         when(lotes.buscar(any(), any(), any(), any())).thenReturn(new PageImpl<>(java.util.List.of()));
 
         assertEquals(0, servicio.consultar(usuario, "", null, 0, 10).totalElementos());
+    }
+
+    // HU-14 C1
+    @Test
+    void consultarAlertas_muestraProductoCantidadYDiasRestantes() {
+        // Dado un lote de 20 unidades que vence en 30 días
+        when(lotes.buscarAlertas(1L, HOY.plusDays(30))).thenReturn(List.of(lote(7, 20, HOY.plusDays(30))));
+
+        // Cuando el gerente consulta las alertas
+        List<DatosAlertaLote> alertas = servicio.consultarAlertas(gerente(1L));
+
+        // Entonces aparece con su producto, cantidad y días restantes
+        assertEquals(List.of(new DatosAlertaLote(7L, 3L, "Amoxicilina", "L-100", 20, HOY.plusDays(30), 30,
+                EstadoAlerta.POR_VENCER)), alertas);
+    }
+
+    // HU-14 C3
+    @Test
+    void consultarAlertas_marcaComoVencidoElLoteQueVencioAyer() {
+        // Dados un lote que venció ayer y otro que vence hoy
+        when(lotes.buscarAlertas(1L, HOY.plusDays(30)))
+                .thenReturn(List.of(lote(7, 20, HOY.minusDays(1)), lote(8, 5, HOY)));
+
+        // Cuando el gerente consulta las alertas
+        List<DatosAlertaLote> alertas = servicio.consultarAlertas(gerente(1L));
+
+        // Entonces solo el de ayer está vencido, y se conserva el orden
+        assertEquals(List.of(EstadoAlerta.VENCIDO, EstadoAlerta.POR_VENCER),
+                alertas.stream().map(DatosAlertaLote::estado).toList());
+        assertEquals(List.of(-1L, 0L), alertas.stream().map(DatosAlertaLote::diasRestantes).toList());
+    }
+
+    @Test
+    void consultarAlertas_soloBuscaEnLaSucursalDelGerente() {
+        // Dado el gerente del Norte, sin lotes por vencer
+        when(sucursales.findById(2L)).thenReturn(Optional.of(Datos.sucursal(2, "Norte")));
+        when(lotes.buscarAlertas(2L, HOY.plusDays(30))).thenReturn(List.of());
+
+        // Cuando consulta las alertas, entonces se buscan en su sucursal y la lista está vacía
+        assertTrue(servicio.consultarAlertas(gerente(2L)).isEmpty());
+        verify(lotes).buscarAlertas(2L, HOY.plusDays(30));
+    }
+
+    @Test
+    void consultarAlertasSinSucursalAsignada_esRechazado() {
+        // Dado un usuario sin sucursal, cuando consulta las alertas, entonces se rechaza sin buscar lotes
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.consultarAlertas(gerente(null)));
+
+        assertEquals("sucursalId", error.getCampo());
+        verifyNoInteractions(lotes);
+    }
+
+    private static UsuarioActual gerente(Long sucursalId) {
+        return new UsuarioActual(9L, "gerente", Rol.GERENTE, sucursalId, UUID.randomUUID());
+    }
+
+    private Lote lote(long id, int cantidad, LocalDate vencimiento) {
+        return Datos.conId(new Lote("L-100", cantidad, new BigDecimal("2.50"), vencimiento, producto, sucursal,
+                proveedor), id);
     }
 
     private static RegistroLote solicitud(int cantidad, String costo, LocalDate vencimiento) {

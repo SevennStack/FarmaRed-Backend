@@ -2,6 +2,8 @@ package com.farmared.servicio;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
+
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
@@ -19,6 +21,7 @@ import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.ProveedorRepository;
 import com.farmared.repositorio.SucursalRepository;
+import com.farmared.servicio.dto.DatosAlertaLote;
 import com.farmared.servicio.dto.DatosLote;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
@@ -81,6 +84,17 @@ public class LoteService {
                         lotes.sumarCantidad(lote.getProducto().getId(), sucursal.getId()).intValue()));
         return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
                 resultado.getNumber(), resultado.getSize());
+    }
+
+    /** Lotes de la sucursal del usuario que ya vencieron o vencen en los próximos 30 días (RN-16). */
+    @Transactional(readOnly = true)
+    public List<DatosAlertaLote> consultarAlertas(UsuarioActual usuario) {
+        Sucursal sucursal = buscarSucursal(usuario.sucursalId());
+        permisos.exigirSucursal(usuario, sucursal);
+        LocalDate hoy = LocalDate.now(reloj);
+        return lotes.buscarAlertas(sucursal.getId(), hoy.plusDays(Lote.DIAS_DE_ALERTA)).stream()
+                .map(lote -> new DatosAlertaLote(lote, hoy))
+                .toList();
     }
 
     private Sucursal buscarSucursal(Long id) {
