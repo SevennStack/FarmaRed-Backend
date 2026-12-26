@@ -3,7 +3,9 @@ package com.farmared.servicio;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -22,8 +24,11 @@ import com.farmared.repositorio.CambioEstadoTrasladoRepository;
 import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.SucursalRepository;
+import com.farmared.repositorio.TrasladoReporte;
 import com.farmared.repositorio.TrasladoRepository;
 import com.farmared.repositorio.UsuarioRepository;
+import com.farmared.servicio.dto.DatosCambioEstadoTraslado;
+import com.farmared.servicio.dto.DatosReporteTraslado;
 import com.farmared.servicio.dto.DatosTraslado;
 import com.farmared.servicio.dto.Pagina;
 import com.farmared.servicio.dto.RechazoTraslado;
@@ -32,6 +37,9 @@ import com.farmared.servicio.dto.UsuarioActual;
 
 @Service
 public class TrasladoService {
+
+    private static final List<EstadoTraslado> ESTADOS_PENDIENTES = List.of(EstadoTraslado.SOLICITADO,
+            EstadoTraslado.APROBADO, EstadoTraslado.ENVIADO);
 
     private final TrasladoRepository traslados;
     private final CambioEstadoTrasladoRepository cambios;
@@ -83,6 +91,44 @@ public class TrasladoService {
                 PageRequest.of(paginaSegura, tamanioSeguro, Sort.by("id"))).map(DatosTraslado::new);
         return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
                 resultado.getNumber(), resultado.getSize());
+    }
+
+    /** Consulta traslados de cualquier estado y filtra opcionalmente por su última actualización. */
+    @Transactional(readOnly = true)
+    public Pagina<DatosReporteTraslado> consultarReporte(List<EstadoTraslado> estados, LocalDate desde,
+            LocalDate hasta, int pagina, int tamanio) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new DatoInvalidoException("fechaDesde", "La fecha inicial no puede ser posterior a la fecha final.");
+        }
+        List<EstadoTraslado> estadosConsulta = estados == null || estados.isEmpty()
+                ? ESTADOS_PENDIENTES
+                : estados.stream().distinct().toList();
+        int paginaSegura = Math.max(pagina, 0);
+        int tamanioSeguro = Math.min(Math.max(tamanio, 1), 50);
+        LocalDateTime ahora = LocalDateTime.now(reloj);
+        LocalDateTime fechaDesde = desde == null ? ahora : desde.atStartOfDay();
+        LocalDateTime fechaHasta = hasta == null ? ahora : hasta.atTime(LocalTime.MAX);
+        var resultado = traslados.buscarParaReporte(estadosConsulta, desde != null, fechaDesde, hasta != null,
+                fechaHasta, PageRequest.of(paginaSegura, tamanioSeguro)).map(TrasladoService::crearDatosReporte);
+        return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
+                resultado.getNumber(), resultado.getSize());
+    }
+
+    private static DatosReporteTraslado crearDatosReporte(TrasladoReporte traslado) {
+        return new DatosReporteTraslado(traslado.id(), traslado.productoId(), traslado.producto(), traslado.origenId(),
+                traslado.origen(), traslado.destinoId(), traslado.destino(), traslado.cantidad(), traslado.estado(),
+                traslado.ultimaActualizacion());
+    }
+
+    /** Consulta cronológicamente las transiciones registradas para un traslado. */
+    @Transactional(readOnly = true)
+    public List<DatosCambioEstadoTraslado> consultarHistorial(Long id) {
+        if (!traslados.existsById(id)) {
+            throw new NoEncontradoException("El traslado no existe.");
+        }
+        return cambios.findByTraslado_IdOrderByFechaHoraAsc(id).stream()
+                .map(DatosCambioEstadoTraslado::new)
+                .toList();
     }
 
     /** La existencia se comprueba otra vez, porque pudo bajar desde la solicitud. */

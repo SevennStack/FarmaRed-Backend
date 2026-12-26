@@ -49,8 +49,11 @@ import com.farmared.repositorio.CambioEstadoTrasladoRepository;
 import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.SucursalRepository;
+import com.farmared.repositorio.TrasladoReporte;
 import com.farmared.repositorio.TrasladoRepository;
 import com.farmared.repositorio.UsuarioRepository;
+import com.farmared.servicio.dto.DatosCambioEstadoTraslado;
+import com.farmared.servicio.dto.DatosReporteTraslado;
 import com.farmared.servicio.dto.DatosTraslado;
 import com.farmared.servicio.dto.Pagina;
 import com.farmared.servicio.dto.RechazoTraslado;
@@ -298,6 +301,95 @@ class TrasladoServiceTest {
         assertEquals(1, respuesta.totalElementos());
         assertEquals(7L, respuesta.contenido().get(0).id());
         assertEquals(50, respuesta.tamanio());
+    }
+
+    // HU-30 C1, C2
+    @Test
+    void consultarReporte_sinFiltrosUsaEstadosPendientesYLimitaLaPagina() {
+        // Dado un traslado solicitado y una página fuera de los límites
+        List<EstadoTraslado> estados = List.of(EstadoTraslado.SOLICITADO, EstadoTraslado.APROBADO,
+                EstadoTraslado.ENVIADO);
+        PageRequest pagina = PageRequest.of(0, 50);
+        LocalDateTime ahora = LocalDateTime.of(2026, 1, 10, 9, 30);
+        TrasladoReporte fila = new TrasladoReporte(7L, 3L, "Amoxicilina", 2L, "Norte", 1L, "Centro", 20,
+                EstadoTraslado.SOLICITADO, LocalDateTime.of(2026, 1, 10, 8, 0));
+        when(traslados.buscarParaReporte(estados, false, ahora, false, ahora, pagina))
+                .thenReturn(new PageImpl<>(List.of(fila), pagina, 1));
+
+        // Cuando consulta el reporte sin filtros y con parámetros fuera de rango
+        Pagina<DatosReporteTraslado> respuesta = servicio.consultarReporte(null, null, null, -1, 500);
+
+        // Entonces recibe el traslado y solo se consultan los tres estados pendientes
+        assertEquals(1, respuesta.totalElementos());
+        assertEquals(7L, respuesta.contenido().get(0).id());
+        assertEquals("Amoxicilina", respuesta.contenido().get(0).producto());
+        assertEquals("Norte", respuesta.contenido().get(0).origen());
+        assertEquals("Centro", respuesta.contenido().get(0).destino());
+        assertEquals(20, respuesta.contenido().get(0).cantidad());
+        assertEquals(EstadoTraslado.SOLICITADO, respuesta.contenido().get(0).estado());
+        assertEquals(LocalDateTime.of(2026, 1, 10, 8, 0), respuesta.contenido().get(0).ultimaActualizacion());
+        assertEquals(50, respuesta.tamanio());
+        verify(traslados).buscarParaReporte(estados, false, ahora, false, ahora, pagina);
+    }
+
+    @Test
+    void consultarReporte_filtraPorEstadosYFechasDeActualizacion() {
+        List<EstadoTraslado> estados = List.of(EstadoTraslado.RECIBIDO, EstadoTraslado.RECHAZADO);
+        LocalDate desde = LocalDate.of(2026, 1, 1);
+        LocalDate hasta = LocalDate.of(2026, 1, 31);
+        PageRequest pagina = PageRequest.of(1, 10);
+        when(traslados.buscarParaReporte(estados, true, desde.atStartOfDay(), true,
+                hasta.atTime(23, 59, 59, 999_999_999), pagina))
+                .thenReturn(new PageImpl<>(List.of(), pagina, 0));
+
+        Pagina<DatosReporteTraslado> respuesta = servicio.consultarReporte(estados, desde, hasta, 1, 10);
+
+        assertEquals(List.of(), respuesta.contenido());
+        assertEquals(0, respuesta.totalElementos());
+        assertEquals(0, respuesta.totalPaginas());
+        verify(traslados).buscarParaReporte(estados, true, desde.atStartOfDay(), true,
+                hasta.atTime(23, 59, 59, 999_999_999), pagina);
+    }
+
+    @Test
+    void consultarReporte_fechaDesdePosteriorAFechaHasta_esRechazado() {
+        assertThrows(DatoInvalidoException.class, () -> servicio.consultarReporte(List.of(EstadoTraslado.SOLICITADO),
+                LocalDate.of(2026, 2, 1), LocalDate.of(2026, 1, 31), 0, 10));
+
+        verifyNoInteractions(traslados);
+    }
+
+    @Test
+    void consultarHistorial_devuelveCambiosCronologicosConResponsable() {
+        // Dado un traslado con una solicitud y una aprobación registradas
+        LocalDateTime solicitud = LocalDateTime.of(2026, 1, 10, 8, 0);
+        LocalDateTime aprobacion = LocalDateTime.of(2026, 1, 10, 9, 0);
+        CambioEstadoTraslado solicitado = new CambioEstadoTraslado(pendiente, responsableNorte, solicitud);
+        pendiente.aprobar();
+        CambioEstadoTraslado aprobado = new CambioEstadoTraslado(pendiente, responsableNorte, aprobacion);
+        when(traslados.existsById(7L)).thenReturn(true);
+        when(cambios.findByTraslado_IdOrderByFechaHoraAsc(7L)).thenReturn(List.of(solicitado, aprobado));
+
+        // Cuando se consulta el historial del traslado
+        List<DatosCambioEstadoTraslado> historial = servicio.consultarHistorial(7L);
+
+        // Entonces devuelve los eventos ordenados con fecha, estado y nombre del responsable
+        assertEquals(2, historial.size());
+        assertEquals(EstadoTraslado.SOLICITADO, historial.get(0).estado());
+        assertEquals(solicitud, historial.get(0).fechaHora());
+        assertEquals(responsableNorte.getNombreCompleto(), historial.get(0).responsable());
+        assertEquals(EstadoTraslado.APROBADO, historial.get(1).estado());
+        assertEquals(aprobacion, historial.get(1).fechaHora());
+        verify(cambios).findByTraslado_IdOrderByFechaHoraAsc(7L);
+    }
+
+    @Test
+    void consultarHistorial_trasladoInexistenteLanzaExcepcion() {
+        when(traslados.existsById(99L)).thenReturn(false);
+
+        assertThrows(NoEncontradoException.class, () -> servicio.consultarHistorial(99L));
+
+        verifyNoInteractions(cambios);
     }
 
     private void verificarCambio(EstadoTraslado estado) {
