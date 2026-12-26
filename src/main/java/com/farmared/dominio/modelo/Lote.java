@@ -68,6 +68,13 @@ public class Lote {
         return fechaVencimiento.isBefore(hoy) ? EstadoAlerta.VENCIDO : EstadoAlerta.POR_VENCER;
     }
 
+    public void descontar(int unidades) {
+        if (unidades <= 0 || unidades > cantidad) {
+            throw new DatoInvalidoException("cantidad", "La salida debe ser positiva y no superar lo que queda en el lote.");
+        }
+        cantidad -= unidades;
+    }
+
     public Long getId() {
         return id;
     }

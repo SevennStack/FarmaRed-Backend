@@ -3,21 +3,27 @@ package com.farmared.presentacion;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.servicio.VentaService;
+import com.farmared.servicio.dto.ConfirmacionVenta;
 import com.farmared.servicio.dto.ProductoParaVenta;
+import com.farmared.servicio.dto.VentaRegistrada;
 
 @WebMvcTest(VentaController.class)
 class VentaControllerTest extends PruebaDeControlador {
@@ -49,5 +55,54 @@ class VentaControllerTest extends PruebaDeControlador {
         mockMvc.perform(get("/ventas/productos").header("Authorization", TOKEN))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(ventas);
+    }
+
+    @Test
+    void cajeroConfirmaVenta_recibe201YElImporteRegistrado() throws Exception {
+        var usuario = conSesion(Rol.CAJERO);
+        var solicitud = new ConfirmacionVenta(List.of(new ConfirmacionVenta.Linea(3L, BigDecimal.valueOf(2))));
+        var importe = new BigDecimal("30.00");
+        when(ventas.confirmar(usuario, solicitud)).thenReturn(
+                new VentaRegistrada(10L, LocalDateTime.of(2026, 12, 26, 10, 0), importe, importe));
+
+        confirmar("""
+                {"lineas":[{"productoId":3,"cantidad":2}]}
+                """).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.total").value(30));
+    }
+
+    @Test
+    void carritoVacio_informaQueDebeAgregarUnProducto() throws Exception {
+        conSesion(Rol.CAJERO);
+
+        confirmar("{\"lineas\":[]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.lineas").value("Agrega al menos un producto al carrito."));
+        verifyNoInteractions(ventas);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "2.5", "2147483648", "null"})
+    void cantidadInvalida_devuelve400AntesDeConfirmar(String cantidad) throws Exception {
+        conSesion(Rol.CAJERO);
+
+        confirmar("{\"lineas\":[{\"productoId\":3,\"cantidad\":" + cantidad + "}]}")
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(ventas);
+    }
+
+    @Test
+    void gerente_noPuedeConfirmarVenta() throws Exception {
+        conSesion(Rol.GERENTE);
+
+        confirmar("{\"lineas\":[{\"productoId\":3,\"cantidad\":2}]}")
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(ventas);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions confirmar(String contenido) throws Exception {
+        return mockMvc.perform(post("/ventas").header("Authorization", TOKEN)
+                .contentType(MediaType.APPLICATION_JSON).content(contenido));
     }
 }
