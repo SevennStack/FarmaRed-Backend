@@ -24,7 +24,6 @@ import com.farmared.servicio.dto.UsuarioActual;
 
 @RestController
 @RequestMapping("/traslados")
-@PreAuthorize("hasRole('GERENTE')")
 public class TrasladoController {
 
     private final TrasladoService traslados;
@@ -34,6 +33,7 @@ public class TrasladoController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('GERENTE')")
     @ResponseStatus(HttpStatus.CREATED)
     public DatosTraslado solicitar(@Valid @RequestBody SolicitudTraslado datos,
             @AuthenticationPrincipal UsuarioActual usuario) {
@@ -41,20 +41,45 @@ public class TrasladoController {
     }
 
     @GetMapping("/solicitudes")
+    @PreAuthorize("hasRole('GERENTE')")
     public Pagina<DatosTraslado> consultarSolicitudes(@AuthenticationPrincipal UsuarioActual usuario,
             @RequestParam(name = "pagina", defaultValue = "0") int pagina,
             @RequestParam(name = "tamanio", defaultValue = "10") int tamanio) {
         return traslados.consultarSolicitudes(usuario, pagina, tamanio);
     }
 
+    @GetMapping("/mis-solicitudes")
+    @PreAuthorize("hasRole('GERENTE')")
+    public Pagina<DatosTraslado> consultarMisSolicitudes(@AuthenticationPrincipal UsuarioActual usuario,
+            @RequestParam(name = "pagina", defaultValue = "0") int pagina,
+            @RequestParam(name = "tamanio", defaultValue = "10") int tamanio) {
+        return traslados.consultarMisSolicitudes(usuario, pagina, tamanio);
+    }
+
     @PatchMapping("/{id}/aprobacion")
+    @PreAuthorize("hasRole('GERENTE')")
     public DatosTraslado aprobar(@PathVariable("id") Long id, @AuthenticationPrincipal UsuarioActual usuario) {
         return traslados.aprobar(id, usuario);
     }
 
     @PatchMapping("/{id}/rechazo")
+    @PreAuthorize("hasRole('GERENTE')")
     public DatosTraslado rechazar(@PathVariable("id") Long id, @Valid @RequestBody RechazoTraslado datos,
             @AuthenticationPrincipal UsuarioActual usuario) {
         return traslados.rechazar(id, datos, usuario);
+    }
+
+    @GetMapping("/envios")
+    @PreAuthorize("hasRole('BODEGUERO')")
+    public Pagina<DatosTraslado> consultarEnvios(@AuthenticationPrincipal UsuarioActual usuario,
+            @RequestParam(name = "pagina", defaultValue = "0") int pagina,
+            @RequestParam(name = "tamanio", defaultValue = "10") int tamanio) {
+        return traslados.consultarEnvios(usuario, pagina, tamanio);
+    }
+
+    @PatchMapping("/{id}/envio")
+    @PreAuthorize("hasRole('BODEGUERO')")
+    public DatosTraslado enviar(@PathVariable("id") Long id, @AuthenticationPrincipal UsuarioActual usuario) {
+        return traslados.enviar(id, usuario);
     }
 }

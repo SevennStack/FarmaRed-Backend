@@ -89,6 +89,30 @@ class TrasladoTest {
         assertEquals(estado, traslado.getEstado());
     }
 
+    // HU-24 C1
+    @Test
+    void enviarTrasladoAprobado_pasaAEnviado() {
+        // Dado un traslado aprobado
+        Traslado traslado = trasladoEn(EstadoTraslado.APROBADO);
+
+        // Cuando se marca como enviado
+        traslado.enviar();
+
+        // Entonces pasa a enviado
+        assertEquals(EstadoTraslado.ENVIADO, traslado.getEstado());
+    }
+
+    // HU-24 C2
+    @Test
+    void enviarTrasladoSolicitado_lanzaExcepcion() {
+        // Dado un traslado solicitado, cuando se intenta enviar
+        EstadoTrasladoInvalidoException error = assertThrows(EstadoTrasladoInvalidoException.class,
+                () -> new Traslado(20, producto, norte, centro).enviar());
+
+        // Entonces indica que primero debe aprobarse
+        assertEquals("Solo se puede enviar un traslado aprobado. Este traslado está solicitado.", error.getMessage());
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "   "})

@@ -84,6 +84,8 @@ class TrasladoServiceTest {
     private UsuarioActual gerente;
     private Usuario responsableNorte;
     private UsuarioActual gerenteNorte;
+    private Usuario bodegueroNorte;
+    private UsuarioActual bodegueroNorteActual;
     private Traslado pendiente;
 
     @BeforeEach
@@ -101,8 +103,11 @@ class TrasladoServiceTest {
         // Del Norte al Centro: lo decide el gerente del Norte
         responsableNorte = Datos.usuario(9, "gerente.norte", Rol.GERENTE, norte);
         gerenteNorte = new UsuarioActual(9L, "gerente.norte", Rol.GERENTE, 2L, UUID.randomUUID());
+        bodegueroNorte = Datos.usuario(10, "bodeguero.norte", Rol.BODEGUERO, norte);
+        bodegueroNorteActual = new UsuarioActual(10L, "bodeguero.norte", Rol.BODEGUERO, 2L, UUID.randomUUID());
         pendiente = Datos.conId(new Traslado(20, producto, norte, centro), 7);
         lenient().when(usuarios.getReferenceById(9L)).thenReturn(responsableNorte);
+        lenient().when(usuarios.getReferenceById(10L)).thenReturn(bodegueroNorte);
         lenient().when(traslados.buscarParaCambiarEstado(7L)).thenReturn(Optional.of(pendiente));
         servicio = new TrasladoService(traslados, cambios, lotes, productos, sucursales, usuarios,
                 new PermisoService(), Clock.fixed(Instant.parse("2026-01-10T09:30:00Z"), ZoneOffset.UTC));
@@ -258,6 +263,37 @@ class TrasladoServiceTest {
         verifyNoInteractions(cambios);
     }
 
+    // HU-24 C1
+    @Test
+    void enviarTrasladoAprobado_pasaAEnviadoYRegistraQuienYCuando() {
+        // Dado un traslado aprobado que sale de la sucursal del bodeguero
+        pendiente.aprobar();
+
+        // Cuando el bodeguero del Norte lo marca como enviado
+        DatosTraslado respuesta = servicio.enviar(7L, bodegueroNorteActual);
+
+        // Entonces queda enviado y se registra el responsable y la fecha
+        assertEquals(EstadoTraslado.ENVIADO, respuesta.estado());
+        assertEquals(EstadoTraslado.ENVIADO, pendiente.getEstado());
+        ArgumentCaptor<CambioEstadoTraslado> cambio = ArgumentCaptor.forClass(CambioEstadoTraslado.class);
+        verify(cambios).save(cambio.capture());
+        assertSame(bodegueroNorte, cambio.getValue().getResponsable());
+        assertEquals(LocalDateTime.of(2026, 1, 10, 9, 30), cambio.getValue().getFechaHora());
+    }
+
+    // HU-24 C2
+    @Test
+    void enviarTrasladoSolicitado_lanzaExcepcionYSigueSolicitado() {
+        // Dado un traslado solicitado
+        EstadoTrasladoInvalidoException error = assertThrows(EstadoTrasladoInvalidoException.class,
+                () -> servicio.enviar(7L, bodegueroNorteActual));
+
+        // Entonces indica que primero debe aprobarse y no registra el cambio
+        assertTrue(error.getMessage().contains("traslado aprobado"));
+        assertEquals(EstadoTraslado.SOLICITADO, pendiente.getEstado());
+        verifyNoInteractions(cambios);
+    }
+
     @Test
     void gerenteDeOtraSucursal_noPuedeAprobarNiRechazar() {
         // Dado un traslado que sale del Norte, cuando decide el gerente del Centro, que lo solicitó
@@ -268,6 +304,55 @@ class TrasladoServiceTest {
         // Entonces se rechaza y el traslado sigue solicitado
         assertEquals(EstadoTraslado.SOLICITADO, pendiente.getEstado());
         verifyNoInteractions(cambios, lotes);
+    }
+
+    // HU-24 C3
+    @Test
+    void bodegueroDeOtraSucursal_noPuedeEnviar() {
+        // Dado un traslado aprobado que sale del Norte
+        pendiente.aprobar();
+
+        // Cuando lo intenta enviar un bodeguero del Centro
+        UsuarioActual bodegueroCentro = new UsuarioActual(11L, "bodeguero.centro", Rol.BODEGUERO, 1L,
+                UUID.randomUUID());
+
+        // Entonces se rechaza y no cambia de estado
+        assertThrows(OperacionNoPermitidaException.class, () -> servicio.enviar(7L, bodegueroCentro));
+        assertEquals(EstadoTraslado.APROBADO, pendiente.getEstado());
+        verifyNoInteractions(cambios);
+    }
+
+    @Test
+    void consultarEnvios_devuelveSoloLosAprobadosDeSuSucursal() {
+        // Dado un traslado aprobado que sale del Norte
+        pendiente.aprobar();
+        PageRequest pagina = PageRequest.of(0, 10, Sort.by("id"));
+        when(traslados.findByOrigenIdAndEstado(2L, EstadoTraslado.APROBADO, pagina))
+                .thenReturn(new PageImpl<>(List.of(pendiente), pagina, 1));
+
+        // Cuando el bodeguero consulta los envíos
+        Pagina<DatosTraslado> respuesta = servicio.consultarEnvios(bodegueroNorteActual, 0, 10);
+
+        // Entonces recibe el traslado aprobado de su sucursal
+        assertEquals(1, respuesta.totalElementos());
+        assertEquals(EstadoTraslado.APROBADO, respuesta.contenido().get(0).estado());
+    }
+
+    @Test
+    void consultarMisSolicitudes_devuelveLasDeSuSucursalConSuEstadoYMotivo() {
+        // Dado un traslado rechazado cuya sucursal destino es la del gerente
+        pendiente.rechazar("No hay existencia suficiente");
+        PageRequest pagina = PageRequest.of(0, 10, Sort.by("id").descending());
+        when(traslados.findByDestinoId(1L, pagina)).thenReturn(new PageImpl<>(List.of(pendiente), pagina, 1));
+
+        // Cuando consulta sus solicitudes
+        Pagina<DatosTraslado> respuesta = servicio.consultarMisSolicitudes(gerente, 0, 10);
+
+        // Entonces ve el origen, estado y motivo de rechazo
+        assertEquals(1, respuesta.totalElementos());
+        assertEquals("Norte", respuesta.contenido().get(0).origen());
+        assertEquals(EstadoTraslado.RECHAZADO, respuesta.contenido().get(0).estado());
+        assertEquals("No hay existencia suficiente", respuesta.contenido().get(0).motivoRechazo());
     }
 
     @Test
