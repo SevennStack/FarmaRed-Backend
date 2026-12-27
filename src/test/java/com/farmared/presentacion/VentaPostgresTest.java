@@ -224,6 +224,40 @@ class VentaPostgresTest {
     }
 
     @Test
+    void afiliacionAplicaDescuentoGuardaTarjetaYDescuentaExistencia() throws Exception {
+        long producto = producto(false);
+        long lote = lote(producto, 1, 20, HOY);
+        String solicitud = "{\"lineas\":[" + linea(producto, 10)
+                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\" TARJETA-01 \"}";
+
+        var respuesta = enviar("/ventas", solicitud, token);
+
+        assertEquals(201, respuesta.statusCode(), respuesta.body());
+        long venta = ((Number) JsonPath.read(respuesta.body(), "$.id")).longValue();
+        assertEquals(200.00, ((Number) JsonPath.read(respuesta.body(), "$.subtotal")).doubleValue());
+        assertEquals(20.00, ((Number) JsonPath.read(respuesta.body(), "$.descuento")).doubleValue());
+        assertEquals(180.00, ((Number) JsonPath.read(respuesta.body(), "$.total")).doubleValue());
+        assertEquals("TARJETA-01", sql.queryForObject(
+                "select numero_tarjeta from venta where id = ?", String.class, venta));
+        assertEquals(20.00, sql.queryForObject("select descuento from venta where id = ?", Double.class, venta));
+        assertEquals(10, cantidad(lote));
+    }
+
+    @Test
+    void afiliadoSinTarjeta_seRechazaSinGuardarVentaNiDescontar() throws Exception {
+        long producto = producto(false);
+        long lote = lote(producto, 1, 5, HOY);
+
+        var respuesta = enviar("/ventas", "{\"lineas\":[" + linea(producto, 1)
+                + "],\"clienteAfiliado\":true}", token);
+
+        assertEquals(400, respuesta.statusCode(), respuesta.body());
+        assertEquals("Escribe el número de tarjeta.", JsonPath.read(respuesta.body(), "$.campos.numeroTarjeta"));
+        assertEquals(5, cantidad(lote));
+        assertEquals(0, ventas(cajero));
+    }
+
+    @Test
     void rechazaTurnoCerradoSinDescontar() throws Exception {
         long producto = producto(false);
         long lote = lote(producto, 1, 5, HOY);

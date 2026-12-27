@@ -61,15 +61,16 @@ class VentaControllerTest extends PruebaDeControlador {
     void cajeroConfirmaVenta_recibe201YElImporteRegistrado() throws Exception {
         var usuario = conSesion(Rol.CAJERO);
         var solicitud = new ConfirmacionVenta(
-                List.of(new ConfirmacionVenta.Linea(3L, BigDecimal.valueOf(2))), null, null);
+                List.of(new ConfirmacionVenta.Linea(3L, BigDecimal.valueOf(2))), null, null, false, null);
         var importe = new BigDecimal("30.00");
         when(ventas.confirmar(usuario, solicitud)).thenReturn(
-                new VentaRegistrada(10L, LocalDateTime.of(2026, 12, 26, 10, 0), importe, importe));
+                new VentaRegistrada(10L, LocalDateTime.of(2026, 12, 26, 10, 0), importe, BigDecimal.ZERO, importe));
 
         confirmar("""
-                {"lineas":[{"productoId":3,"cantidad":2}]}
+                {"lineas":[{"productoId":3,"cantidad":2}],"clienteAfiliado":false}
                 """).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.descuento").value(0))
                 .andExpect(jsonPath("$.total").value(30));
     }
 
