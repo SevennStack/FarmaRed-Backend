@@ -14,11 +14,13 @@ import com.farmared.dominio.excepcion.LotesVencidosException;
 import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.TurnoCerradoException;
 import com.farmared.dominio.modelo.Producto;
+import com.farmared.dominio.modelo.Receta;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Usuario;
 import com.farmared.dominio.modelo.Venta;
 import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.ProductoRepository;
+import com.farmared.repositorio.RecetaRepository;
 import com.farmared.repositorio.UsuarioRepository;
 import com.farmared.repositorio.VentaRepository;
 import com.farmared.servicio.dto.ConfirmacionVenta;
@@ -33,14 +35,16 @@ public class VentaService {
     private final ProductoRepository productos;
     private final UsuarioRepository usuarios;
     private final VentaRepository ventas;
+    private final RecetaRepository recetas;
     private final Clock reloj;
 
     public VentaService(LoteRepository lotes, ProductoRepository productos, UsuarioRepository usuarios,
-            VentaRepository ventas, Clock reloj) {
+            VentaRepository ventas, RecetaRepository recetas, Clock reloj) {
         this.lotes = lotes;
         this.productos = productos;
         this.usuarios = usuarios;
         this.ventas = ventas;
+        this.recetas = recetas;
         this.reloj = reloj;
     }
 
@@ -79,6 +83,7 @@ public class VentaService {
         }
 
         Venta venta = new Venta(cajero, fechaHora);
+        boolean requiereReceta = false;
         // Todas las confirmaciones adquieren los bloqueos por producto en el mismo orden.
         for (var linea : cantidades.entrySet()) {
             Long id = linea.getKey();
@@ -86,7 +91,8 @@ public class VentaService {
                     .orElseThrow(() -> new DatoInvalidoException("lineas", "El producto " + id + " ya no existe."));
             producto.exigirActivo();
             if (producto.isRequiereReceta()) {
-                throw new DatoInvalidoException("lineas", producto.getNombre() + " requiere receta.");
+                validarDatosReceta(solicitud);
+                requiereReceta = true;
             }
             var lotesVendibles = lotes.buscarParaVenta(usuario.sucursalId(), id, hoy);
             if (lotesVendibles.isEmpty()
@@ -97,7 +103,20 @@ public class VentaService {
             venta.agregar(producto, linea.getValue(), lotesVendibles);
         }
         Venta registrada = ventas.save(venta);
+        if (requiereReceta) {
+            recetas.save(new Receta(registrada, solicitud.numeroColegiado(), solicitud.nombrePaciente()));
+        }
         return new VentaRegistrada(registrada.getId(), registrada.getFechaHora(), registrada.getSubtotal(),
                 registrada.getTotal());
+    }
+
+    /** Rechaza los datos ausentes antes de bloquear existencias o registrar la venta. */
+    private static void validarDatosReceta(ConfirmacionVenta solicitud) {
+        if (solicitud.numeroColegiado() == null || solicitud.numeroColegiado().isBlank()) {
+            throw new DatoInvalidoException("numeroColegiado", "Escribe el número de colegiado.");
+        }
+        if (solicitud.nombrePaciente() == null || solicitud.nombrePaciente().isBlank()) {
+            throw new DatoInvalidoException("nombrePaciente", "Escribe el nombre del paciente.");
+        }
     }
 }

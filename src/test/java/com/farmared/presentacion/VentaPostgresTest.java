@@ -169,7 +169,56 @@ class VentaPostgresTest {
         assertEquals("Agrega al menos un producto al carrito.", JsonPath.read(vacia.body(), "$.campos.lineas"));
         long producto = producto(true);
         long lote = lote(producto, 1, 5, HOY);
-        assertEquals(400, confirmar(token, linea(producto, 1)).statusCode());
+        var respuesta = confirmar(token, linea(producto, 1));
+        assertEquals(400, respuesta.statusCode());
+        assertEquals("Escribe el número de colegiado.", JsonPath.read(respuesta.body(), "$.campos.numeroColegiado"));
+        assertEquals(5, cantidad(lote));
+        assertEquals(0, ventas(cajero));
+    }
+
+    @Test
+    void recetaCompleta_seGuardaConLaVentaYDescuentaExistencia() throws Exception {
+        long producto = producto(true);
+        long lote = lote(producto, 1, 5, HOY);
+        String solicitud = "{\"lineas\":[" + linea(producto, 2)
+                + "],\"numeroColegiado\":\" 12345 \",\"nombrePaciente\":\" Ana López \"}";
+
+        var respuesta = enviar("/ventas", solicitud, token);
+
+        assertEquals(201, respuesta.statusCode(), respuesta.body());
+        long venta = ((Number) JsonPath.read(respuesta.body(), "$.id")).longValue();
+        assertEquals(1, sql.queryForObject("select count(*) from receta where venta_id = ?", Integer.class, venta));
+        assertEquals("12345", sql.queryForObject(
+                "select numero_colegiado from receta where venta_id = ?", String.class, venta));
+        assertEquals("Ana López", sql.queryForObject(
+                "select nombre_paciente from receta where venta_id = ?", String.class, venta));
+        assertEquals(3, cantidad(lote));
+    }
+
+    @Test
+    void recetaSinNumeroColegiado_seRechazaSinGuardarVentaNiDescontar() throws Exception {
+        long producto = producto(true);
+        long lote = lote(producto, 1, 5, HOY);
+        String solicitud = "{\"lineas\":[" + linea(producto, 1) + "],\"nombrePaciente\":\"Ana López\"}";
+
+        var respuesta = enviar("/ventas", solicitud, token);
+
+        assertEquals(400, respuesta.statusCode(), respuesta.body());
+        assertEquals("Escribe el número de colegiado.", JsonPath.read(respuesta.body(), "$.campos.numeroColegiado"));
+        assertEquals(5, cantidad(lote));
+        assertEquals(0, ventas(cajero));
+    }
+
+    @Test
+    void recetaSinNombrePaciente_seRechazaSinGuardarVentaNiDescontar() throws Exception {
+        long producto = producto(true);
+        long lote = lote(producto, 1, 5, HOY);
+        String solicitud = "{\"lineas\":[" + linea(producto, 1) + "],\"numeroColegiado\":\"12345\"}";
+
+        var respuesta = enviar("/ventas", solicitud, token);
+
+        assertEquals(400, respuesta.statusCode(), respuesta.body());
+        assertEquals("Escribe el nombre del paciente.", JsonPath.read(respuesta.body(), "$.campos.nombrePaciente"));
         assertEquals(5, cantidad(lote));
         assertEquals(0, ventas(cajero));
     }

@@ -60,7 +60,8 @@ class VentaControllerTest extends PruebaDeControlador {
     @Test
     void cajeroConfirmaVenta_recibe201YElImporteRegistrado() throws Exception {
         var usuario = conSesion(Rol.CAJERO);
-        var solicitud = new ConfirmacionVenta(List.of(new ConfirmacionVenta.Linea(3L, BigDecimal.valueOf(2))));
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(3L, BigDecimal.valueOf(2))), null, null);
         var importe = new BigDecimal("30.00");
         when(ventas.confirmar(usuario, solicitud)).thenReturn(
                 new VentaRegistrada(10L, LocalDateTime.of(2026, 12, 26, 10, 0), importe, importe));
