@@ -28,6 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.ExistenciaInsuficienteException;
+import com.farmared.dominio.excepcion.LotesVencidosException;
 import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.TurnoCerradoException;
 import com.farmared.dominio.modelo.Lote;
@@ -125,6 +126,22 @@ class VentaServiceTest {
         assertEquals("Existencia insuficiente de Producto en la sucursal Centro. Unidades disponibles: 3.",
                 error.getMessage());
         assertEquals(3, lote.getCantidad());
+        verify(ventas, never()).save(any());
+    }
+
+    @Test
+    void soloHayLotesVencidos_rechazaConMensajeEspecificoSinGuardarVenta() {
+        Sucursal sucursal = cajaAbierta();
+        productoDisponible(false);
+        when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of());
+        when(lotes.existsBySucursal_IdAndProducto_IdAndFechaVencimientoBeforeAndCantidadGreaterThan(
+                3L, 15L, HOY, 0)).thenReturn(true);
+
+        var error = assertThrows(LotesVencidosException.class,
+                () -> servicio().confirmar(CAJERO, solicitud(1)));
+
+        assertEquals("No se puede registrar la venta de Producto: solo hay lotes vencidos disponibles en la sucursal "
+                + sucursal.getNombre() + ".", error.getMessage());
         verify(ventas, never()).save(any());
     }
 

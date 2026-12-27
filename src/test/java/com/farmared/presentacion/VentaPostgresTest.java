@@ -99,6 +99,23 @@ class VentaPostgresTest {
     }
 
     @Test
+    void soloLotesVencidos_rechazaConMensajeEspecificoSinGuardarNiDescontar() throws Exception {
+        long productoVigente = producto(false);
+        long loteVigente = lote(productoVigente, 1, 5, HOY.plusDays(1));
+        long productoVencido = producto(false);
+        long loteVencido = lote(productoVencido, 1, 7, HOY.minusDays(1));
+
+        var respuesta = confirmar(token, linea(productoVigente, 2) + "," + linea(productoVencido, 1));
+
+        assertEquals(409, respuesta.statusCode(), respuesta.body());
+        assertEquals("LOTES_VENCIDOS", JsonPath.read(respuesta.body(), "$.codigo"));
+        assertTrue(respuesta.body().contains("solo hay lotes vencidos"));
+        assertEquals(5, cantidad(loteVigente));
+        assertEquals(7, cantidad(loteVencido));
+        assertEquals(0, ventas(cajero));
+    }
+
+    @Test
     void ventasConcurrentesUnaGanaYLaOtraNoDescuentaNingunaLinea() throws Exception {
         long adicional = producto(false);
         long compartido = producto(false);

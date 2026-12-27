@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.LotesVencidosException;
 import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.TurnoCerradoException;
 import com.farmared.dominio.modelo.Producto;
@@ -87,7 +88,13 @@ public class VentaService {
             if (producto.isRequiereReceta()) {
                 throw new DatoInvalidoException("lineas", producto.getNombre() + " requiere receta.");
             }
-            venta.agregar(producto, linea.getValue(), lotes.buscarParaVenta(usuario.sucursalId(), id, hoy));
+            var lotesVendibles = lotes.buscarParaVenta(usuario.sucursalId(), id, hoy);
+            if (lotesVendibles.isEmpty()
+                    && lotes.existsBySucursal_IdAndProducto_IdAndFechaVencimientoBeforeAndCantidadGreaterThan(
+                            usuario.sucursalId(), id, hoy, 0)) {
+                throw new LotesVencidosException(producto.getNombre(), cajero.getSucursal().getNombre());
+            }
+            venta.agregar(producto, linea.getValue(), lotesVendibles);
         }
         Venta registrada = ventas.save(venta);
         return new VentaRegistrada(registrada.getId(), registrada.getFechaHora(), registrada.getSubtotal(),

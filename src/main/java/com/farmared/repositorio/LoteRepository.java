@@ -40,6 +40,10 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
     List<Lote> buscarParaVenta(@Param("sucursalId") Long sucursalId, @Param("productoId") Long productoId,
             @Param("hoy") LocalDate hoy);
 
+    /** Detecta existencia vencida cuando no quedan lotes vendibles para el producto. */
+    boolean existsBySucursal_IdAndProducto_IdAndFechaVencimientoBeforeAndCantidadGreaterThan(Long sucursalId,
+            Long productoId, LocalDate fechaVencimiento, int cantidad);
+
     @Query("""
             select l from Lote l
             where l.sucursal.id = :sucursalId
