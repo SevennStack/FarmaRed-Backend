@@ -58,6 +58,14 @@ public class Traslado {
         estado = EstadoTraslado.APROBADO;
     }
 
+    /** Solo se puede enviar un traslado que ya fue aprobado (RN-5, SUP-9). */
+    public void enviar() {
+        if (estado != EstadoTraslado.APROBADO) {
+            throw new EstadoTrasladoInvalidoException("Solo se puede enviar un traslado aprobado. Este traslado está " + estado.name().toLowerCase(Locale.ROOT) + ".");
+        }
+        estado = EstadoTraslado.ENVIADO;
+    }
+
     /** Un traslado rechazado ya no cambia de estado. */
     public void rechazar(String motivo) {
         exigirSolicitado();

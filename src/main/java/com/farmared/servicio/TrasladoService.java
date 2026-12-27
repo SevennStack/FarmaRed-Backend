@@ -93,6 +93,19 @@ public class TrasladoService {
                 resultado.getNumber(), resultado.getSize());
     }
 
+    /** Solicitudes creadas por la sucursal del gerente, incluyendo su estado y motivo de rechazo. */
+    @Transactional(readOnly = true)
+    public Pagina<DatosTraslado> consultarMisSolicitudes(UsuarioActual usuario, int pagina, int tamanio) {
+        Sucursal destino = buscarSucursal(usuario.sucursalId());
+        permisos.exigirSucursal(usuario, destino);
+        int paginaSegura = Math.max(pagina, 0);
+        int tamanioSeguro = Math.min(Math.max(tamanio, 1), 50);
+        var resultado = traslados.findByDestinoId(destino.getId(),
+                PageRequest.of(paginaSegura, tamanioSeguro, Sort.by("id").descending())).map(DatosTraslado::new);
+        return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
+                resultado.getNumber(), resultado.getSize());
+    }
+
     /** Consulta traslados de cualquier estado y filtra opcionalmente por su última actualización. */
     @Transactional(readOnly = true)
     public Pagina<DatosReporteTraslado> consultarReporte(List<EstadoTraslado> estados, LocalDate desde,
@@ -110,6 +123,19 @@ public class TrasladoService {
         LocalDateTime fechaHasta = hasta == null ? ahora : hasta.atTime(LocalTime.MAX);
         var resultado = traslados.buscarParaReporte(estadosConsulta, desde != null, fechaDesde, hasta != null,
                 fechaHasta, PageRequest.of(paginaSegura, tamanioSeguro)).map(TrasladoService::crearDatosReporte);
+        return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
+                resultado.getNumber(), resultado.getSize());
+    }
+
+    /** Traslados aprobados que salen de la sucursal del bodeguero. */
+    @Transactional(readOnly = true)
+    public Pagina<DatosTraslado> consultarEnvios(UsuarioActual usuario, int pagina, int tamanio) {
+        Sucursal origen = buscarSucursal(usuario.sucursalId());
+        permisos.exigirSucursal(usuario, origen);
+        int paginaSegura = Math.max(pagina, 0);
+        int tamanioSeguro = Math.min(Math.max(tamanio, 1), 50);
+        var resultado = traslados.findByOrigenIdAndEstado(origen.getId(), EstadoTraslado.APROBADO,
+                PageRequest.of(paginaSegura, tamanioSeguro, Sort.by("id"))).map(DatosTraslado::new);
         return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
                 resultado.getNumber(), resultado.getSize());
     }
@@ -146,6 +172,14 @@ public class TrasladoService {
     public DatosTraslado rechazar(Long id, RechazoTraslado datos, UsuarioActual usuario) {
         Traslado traslado = buscarEnOrigen(id, usuario);
         traslado.rechazar(datos.motivo());
+        registrarCambio(traslado, usuario);
+        return new DatosTraslado(traslado);
+    }
+
+    @Transactional
+    public DatosTraslado enviar(Long id, UsuarioActual usuario) {
+        Traslado traslado = buscarEnOrigen(id, usuario);
+        traslado.enviar();
         registrarCambio(traslado, usuario);
         return new DatosTraslado(traslado);
     }

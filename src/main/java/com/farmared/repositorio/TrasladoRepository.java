@@ -23,6 +23,9 @@ public interface TrasladoRepository extends JpaRepository<Traslado, Long> {
     Page<Traslado> findByOrigenIdAndEstado(Long origenId, EstadoTraslado estado, Pageable pagina);
 
     @EntityGraph(attributePaths = {"producto", "origen", "destino"})
+    Page<Traslado> findByDestinoId(Long destinoId, Pageable pagina);
+
+    @EntityGraph(attributePaths = {"producto", "origen", "destino"})
     Page<Traslado> findByEstadoIn(Collection<EstadoTraslado> estados, Pageable pagina);
 
     @Query(value = """

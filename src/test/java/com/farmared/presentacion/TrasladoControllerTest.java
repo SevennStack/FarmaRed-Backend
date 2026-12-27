@@ -114,6 +114,64 @@ class TrasladoControllerTest extends PruebaDeControlador {
         verify(traslados).rechazar(7L, new RechazoTraslado("Lo necesitamos aquí"), gerente);
     }
 
+    @Test
+    void gerente_consultaSusSolicitudes() throws Exception {
+        // Dado un gerente con sesión
+        UsuarioActual gerente = conSesion(Rol.GERENTE);
+
+        // Cuando consulta sus solicitudes
+        mockMvc.perform(get("/traslados/mis-solicitudes").header("Authorization", TOKEN))
+                .andExpect(status().isOk());
+
+        // Entonces el servicio recibe la sucursal del gerente
+        verify(traslados).consultarMisSolicitudes(gerente, 0, 10);
+    }
+
+    // HU-24 C1
+    @Test
+    void bodeguero_consultaYMarcaComoEnviado() throws Exception {
+        // Dado un bodeguero con sesión
+        UsuarioActual bodeguero = conSesion(Rol.BODEGUERO);
+
+        // Cuando consulta los traslados aprobados y marca uno como enviado
+        mockMvc.perform(get("/traslados/envios").header("Authorization", TOKEN)).andExpect(status().isOk());
+        mockMvc.perform(patch("/traslados/7/envio").header("Authorization", TOKEN)).andExpect(status().isOk());
+
+        // Entonces las operaciones llegan al servicio con su usuario
+        verify(traslados).consultarEnvios(bodeguero, 0, 10);
+        verify(traslados).enviar(7L, bodeguero);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Rol.class, names = "BODEGUERO", mode = EnumSource.Mode.EXCLUDE)
+    void otroRol_noPuedeConsultarNiEnviar(Rol rol) throws Exception {
+        // Dado un usuario que no es bodeguero
+        conSesion(rol);
+
+        // Cuando intenta consultar o marcar un envío
+        mockMvc.perform(get("/traslados/envios").header("Authorization", TOKEN))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/traslados/7/envio").header("Authorization", TOKEN))
+                .andExpect(status().isForbidden());
+
+        // Entonces no se modifica nada
+        verifyNoInteractions(traslados);
+    }
+
+    // HU-24 C2
+    @Test
+    void trasladoSolicitado_noPuedeMarcarseComoEnviado() throws Exception {
+        // Dado un bodeguero y un traslado que todavía está solicitado
+        conSesion(Rol.BODEGUERO);
+        when(traslados.enviar(any(), any()))
+                .thenThrow(new EstadoTrasladoInvalidoException("Solo se puede enviar un traslado aprobado."));
+
+        // Cuando intenta enviarlo, entonces responde conflicto
+        mockMvc.perform(patch("/traslados/7/envio").header("Authorization", TOKEN))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ESTADO_TRASLADO_INVALIDO"));
+    }
+
     @ParameterizedTest
     @EnumSource(value = Rol.class, names = "GERENTE", mode = EnumSource.Mode.EXCLUDE)
     void otroRol_noPuedeConsultarAprobarNiRechazar(Rol rol) throws Exception {
