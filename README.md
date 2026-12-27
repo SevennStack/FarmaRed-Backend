@@ -104,9 +104,9 @@ El mínimo se revisa en cada paquete de esas dos capas. Quedan fuera del cálcul
 
 ### Pruebas de venta con PostgreSQL
 
-`VentaPostgresTest` comprueba el registro por HTTP, el reparto FEFO, los lotes que vencen hoy y la reversión ante
-ventas concurrentes. Arranca una API de prueba en un puerto aleatorio y usa la base descartable
-`farmared_kan49_test` en el puerto 5434.
+`VentaPostgresTest` conserva la activación `FARMARED_KAN49_POSTGRES` y también acepta
+`FARMARED_KAN53_POSTGRES`. Sin URL explícita, usa la base descartable histórica `farmared_kan49_test` en el puerto 5434.
+`TrasladoRepositoryPostgresTest` conserva `FARMARED_REPORTES_POSTGRES` y su destino histórico `farmared` en 5434.
 
 ```bash
 POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas up -d --wait db
@@ -114,7 +114,18 @@ FARMARED_KAN49_POSTGRES=true mvn verify
 POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas down
 ```
 
-La suite de PostgreSQL requiere los datos de ejemplo que carga Compose al inicializar su volumen.
+Para KAN-53 se puede usar una instancia aislada separada. Las pruebas de venta aceptan la URL explícita solo si la base
+es `farmared_kan49_test` o `farmared_kan53_test` y verifican que la conexión coincide con ella. Las pruebas de reportes
+conservan su interruptor y destino; `FARMARED_KAN53_DB_URL` permite apuntarlas también a la instancia aislada.
+
+```bash
+POSTGRES_DB=farmared_kan53_test POSTGRES_PORT=5437 /usr/local/bin/docker-compose -p farmared-kan53 up -d --wait db
+FARMARED_KAN53_POSTGRES=true FARMARED_REPORTES_POSTGRES=true \
+FARMARED_KAN53_DB_URL=jdbc:postgresql://localhost:5437/farmared_kan53_test mvn verify
+```
+
+No ejecutes `down` si quieres conservar ese contenedor de pruebas. Ninguna de estas pruebas trunca tablas ni borra
+datos persistentes; agrega filas con identificadores únicos y la prueba de rollback crea y elimina su trigger temporal.
 
 ## Integración continua
 

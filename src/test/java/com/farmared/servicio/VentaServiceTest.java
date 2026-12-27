@@ -2,6 +2,7 @@ package com.farmared.servicio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
@@ -13,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +25,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -32,14 +36,18 @@ import com.farmared.dominio.excepcion.ExistenciaInsuficienteException;
 import com.farmared.dominio.excepcion.LotesVencidosException;
 import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.TurnoCerradoException;
+import com.farmared.dominio.excepcion.NoEncontradoException;
 import com.farmared.dominio.modelo.Lote;
+import com.farmared.dominio.modelo.Anulacion;
 import com.farmared.dominio.modelo.Producto;
 import com.farmared.dominio.modelo.Receta;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Sucursal;
 import com.farmared.dominio.modelo.Usuario;
 import com.farmared.dominio.modelo.Venta;
+import com.farmared.repositorio.VentaRepository.SalidaOriginal;
 import com.farmared.repositorio.LoteRepository;
+import com.farmared.repositorio.AnulacionRepository;
 import com.farmared.repositorio.LoteRepository.ExistenciaParaVenta;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.RecetaRepository;
@@ -48,6 +56,9 @@ import com.farmared.repositorio.VentaRepository;
 import com.farmared.servicio.dto.ConfirmacionVenta;
 import com.farmared.servicio.dto.ProductoParaVenta;
 import com.farmared.servicio.dto.UsuarioActual;
+import com.farmared.servicio.dto.SolicitudAnulacion;
+import com.farmared.dominio.modelo.Venta.Estado;
+import com.farmared.Datos;
 
 @ExtendWith(MockitoExtension.class)
 class VentaServiceTest {
@@ -56,6 +67,7 @@ class VentaServiceTest {
             ZoneId.of("America/Guatemala"));
     private static final LocalDate HOY = LocalDate.of(2026, 12, 25);
     private static final UsuarioActual CAJERO = new UsuarioActual(8L, "cajero", Rol.CAJERO, 3L, UUID.randomUUID());
+    private static final UsuarioActual GERENTE = new UsuarioActual(44L, "gerente", Rol.GERENTE, 3L, UUID.randomUUID());
 
     @Mock
     private LoteRepository lotes;
@@ -67,6 +79,202 @@ class VentaServiceTest {
     private VentaRepository ventas;
     @Mock
     private RecetaRepository recetas;
+    @Mock
+    private AnulacionRepository anulaciones;
+
+    @Test
+    void anularDevuelveExactamenteLasUnidadesDeCadaLoteYRegistraLaAuditoria() {
+        Sucursal sucursal = Datos.sucursal(3, "Centro");
+        Usuario gerente = new Usuario("Gerente Centro", "gerente", "hash", Rol.GERENTE, sucursal);
+        ReflectionTestUtils.setField(gerente, "id", 44L);
+        Usuario cajero = new Usuario("Cajero Centro", "cajero", "hash", Rol.CAJERO, sucursal);
+        Producto producto = new Producto("P-1", "Producto", "Unidad", new BigDecimal("20.00"), "Prueba", false, 0);
+        ReflectionTestUtils.setField(producto, "id", 15L);
+        Lote loteA = loteConId(producto, sucursal, 5, 101L);
+        Lote loteB = loteConId(producto, sucursal, 10, 102L);
+        Venta venta = new Venta(cajero, LocalDateTime.of(2026, 12, 25, 10, 0));
+        venta.agregar(producto, 8, List.of(loteA, loteB));
+        venta.aplicarDescuentoAfiliacion("AF-01");
+        ReflectionTestUtils.setField(venta, "id", 88L);
+        ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 77L);
+        when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
+        when(ventas.buscarParaAnular(88L)).thenReturn(Optional.of(venta));
+        List<SalidaOriginal> salidasOriginales = List.of(salida(77L, 15L, 8, 101L, 5),
+                salida(77L, 15L, 8, 102L, 3));
+        when(ventas.buscarSalidasOriginales(88L)).thenReturn(salidasOriginales);
+        when(lotes.buscarParaRestaurar(anyCollection())).thenReturn(List.of(loteA, loteB));
+        when(anulaciones.save(org.mockito.ArgumentMatchers.any())).thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        var respuesta = servicio().anular(88L, new SolicitudAnulacion("  Cantidad incorrecta  "), GERENTE);
+
+        assertEquals(5, loteA.getCantidad());
+        assertEquals(10, loteB.getCantidad());
+        assertEquals(Estado.ANULADA, venta.getEstado());
+        assertEquals("Cantidad incorrecta", respuesta.motivo());
+        assertEquals(44L, respuesta.gerenteId());
+        assertEquals("Gerente Centro", respuesta.gerente());
+        assertEquals(LocalDateTime.of(2026, 12, 25, 21, 0), respuesta.fechaAnulacion());
+        assertEquals(new BigDecimal("160.00"), venta.getSubtotal());
+        assertEquals(new BigDecimal("16.00"), venta.getDescuento());
+        assertEquals(new BigDecimal("144.00"), venta.getTotal());
+        verify(anulaciones).save(org.mockito.ArgumentMatchers.any(Anulacion.class));
+
+        var segunda = assertThrows(com.farmared.dominio.excepcion.VentaYaAnuladaException.class,
+                () -> servicio().anular(88L, new SolicitudAnulacion("Duplicada"), GERENTE));
+        assertEquals("La venta ya está anulada.", segunda.getMessage());
+        assertEquals(5, loteA.getCantidad());
+        assertEquals(10, loteB.getCantidad());
+        verify(lotes, org.mockito.Mockito.times(1)).buscarParaRestaurar(anyCollection());
+    }
+
+    @Test
+    void anularValidaUsuarioMotivoSucursalVentaYConsistenciaAntesDeRestaurar() {
+        assertThrows(DatoInvalidoException.class,
+                () -> servicio().anular(88L, new SolicitudAnulacion("   "), GERENTE));
+        assertThrows(DatoInvalidoException.class,
+                () -> servicio().anular(88L, new SolicitudAnulacion("x".repeat(251)), GERENTE));
+        verifyNoInteractions(usuarios, ventas, lotes, anulaciones);
+
+        when(usuarios.findById(44L)).thenReturn(Optional.empty());
+        assertThrows(OperacionNoPermitidaException.class,
+                () -> servicio().anular(88L, new SolicitudAnulacion("Motivo"), GERENTE));
+        verifyNoInteractions(ventas, lotes, anulaciones);
+    }
+
+    @Test
+    void anularVentaInexistenteYGerenteDeOtraSucursal_rechazaSinCambiarExistencias() {
+        Sucursal otra = Datos.sucursal(4, "Norte");
+        Usuario gerente = new Usuario("Gerente", "gerente", "hash", Rol.GERENTE, otra);
+        ReflectionTestUtils.setField(gerente, "id", 44L);
+        when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
+        when(ventas.buscarParaAnular(88L)).thenReturn(Optional.empty());
+        assertThrows(NoEncontradoException.class,
+                () -> servicio().anular(88L, new SolicitudAnulacion("Motivo"), GERENTE));
+
+        Sucursal sucursal = Datos.sucursal(3, "Centro");
+        Usuario cajero = new Usuario("Cajero", "cajero", "hash", Rol.CAJERO, sucursal);
+        Venta venta = new Venta(cajero, LocalDateTime.now());
+        when(ventas.buscarParaAnular(88L)).thenReturn(Optional.of(venta));
+        assertThrows(OperacionNoPermitidaException.class,
+                () -> servicio().anular(88L, new SolicitudAnulacion("Motivo"), GERENTE));
+        verifyNoInteractions(lotes, anulaciones);
+    }
+
+    @Test
+    void anularMultiplesProductosYLoteVencidoRespetaCadaSalidaHistorica() {
+        Sucursal sucursal = Datos.sucursal(3, "Centro");
+        Usuario gerente = new Usuario("Gerente", "gerente", "hash", Rol.GERENTE, sucursal);
+        ReflectionTestUtils.setField(gerente, "id", 44L);
+        Usuario cajero = new Usuario("Cajero", "cajero", "hash", Rol.CAJERO, sucursal);
+        Producto productoA = new Producto("P-1", "A", "Unidad", new BigDecimal("10.00"), "Prueba", false, 0);
+        Producto productoB = new Producto("P-2", "B", "Unidad", new BigDecimal("20.00"), "Prueba", true, 0);
+        ReflectionTestUtils.setField(productoA, "id", 15L);
+        ReflectionTestUtils.setField(productoB, "id", 16L);
+        Lote loteA = loteConId(productoA, sucursal, 1, 201L);
+        Lote loteB = loteConId(productoB, sucursal, 1, 202L);
+        ReflectionTestUtils.setField(loteA, "cantidad", 0);
+        ReflectionTestUtils.setField(loteB, "cantidad", 0);
+        ReflectionTestUtils.setField(loteA, "fechaVencimiento", HOY.minusDays(2));
+        ReflectionTestUtils.setField(loteB, "fechaVencimiento", HOY.minusDays(1));
+        Venta venta = new Venta(cajero, LocalDateTime.of(2026, 12, 25, 10, 0));
+        venta.agregar(productoA, 2, List.of(loteConId(productoA, sucursal, 2, 203L)));
+        venta.agregar(productoB, 3, List.of(loteConId(productoB, sucursal, 3, 204L)));
+        ReflectionTestUtils.setField(venta, "id", 89L);
+        ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 78L);
+        ReflectionTestUtils.setField(venta.getDetalles().get(1), "id", 79L);
+        when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
+        when(ventas.buscarParaAnular(89L)).thenReturn(Optional.of(venta));
+        List<SalidaOriginal> salidasOriginales = List.of(salida(78L, 15L, 2, 201L, 2),
+                salida(79L, 16L, 3, 202L, 3));
+        when(ventas.buscarSalidasOriginales(89L)).thenReturn(salidasOriginales);
+        when(lotes.buscarParaRestaurar(anyCollection())).thenReturn(List.of(loteA, loteB));
+        when(anulaciones.save(org.mockito.ArgumentMatchers.any())).thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        var resultado = servicio().anular(89L, new SolicitudAnulacion("Venta duplicada"), GERENTE);
+
+        assertEquals(2, loteA.getCantidad());
+        assertEquals(3, loteB.getCantidad());
+        assertEquals(Estado.ANULADA, venta.getEstado());
+        assertEquals(2, venta.getDetalles().size());
+        assertEquals("Venta duplicada", resultado.motivo());
+    }
+
+    @Test
+    void anularDetectaSalidasInconsistentesAntesDeBloquearLotes() {
+        Sucursal sucursal = Datos.sucursal(3, "Centro");
+        Usuario gerente = new Usuario("Gerente", "gerente", "hash", Rol.GERENTE, sucursal);
+        ReflectionTestUtils.setField(gerente, "id", 44L);
+        Usuario cajero = new Usuario("Cajero", "cajero", "hash", Rol.CAJERO, sucursal);
+        Producto producto = new Producto("P-1", "Producto", "Unidad", new BigDecimal("10.00"), "Prueba", false, 0);
+        ReflectionTestUtils.setField(producto, "id", 15L);
+        Venta venta = new Venta(cajero, LocalDateTime.now());
+        venta.agregar(producto, 3, List.of(loteConId(producto, sucursal, 3, 301L)));
+        ReflectionTestUtils.setField(venta, "id", 90L);
+        ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 80L);
+        when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
+        when(ventas.buscarParaAnular(90L)).thenReturn(Optional.of(venta));
+        List<SalidaOriginal> salidasInconsistentes = List.of(salida(80L, 15L, 3, 301L, 2));
+        when(ventas.buscarSalidasOriginales(90L)).thenReturn(salidasInconsistentes);
+
+        assertThrows(DatoInvalidoException.class,
+                () -> servicio().anular(90L, new SolicitudAnulacion("Motivo"), GERENTE));
+        verifyNoInteractions(lotes, anulaciones);
+        assertEquals(Estado.REGISTRADA, venta.getEstado());
+    }
+
+    @Test
+    void anularRechazaGerenteInactivoYLoteOriginalAusente() {
+        Sucursal sucursal = Datos.sucursal(3, "Centro");
+        Usuario gerente = new Usuario("Gerente", "gerente", "hash", Rol.GERENTE, sucursal);
+        ReflectionTestUtils.setField(gerente, "id", 44L);
+        gerente.desactivar();
+        when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
+        assertThrows(OperacionNoPermitidaException.class,
+                () -> servicio().anular(91L, new SolicitudAnulacion("Motivo"), GERENTE));
+        verifyNoInteractions(ventas, lotes, anulaciones);
+
+        ReflectionTestUtils.setField(gerente, "activo", true);
+        Usuario cajero = new Usuario("Cajero", "cajero", "hash", Rol.CAJERO, sucursal);
+        Producto producto = new Producto("P-1", "Producto", "Unidad", BigDecimal.TEN, "Prueba", false, 0);
+        ReflectionTestUtils.setField(producto, "id", 15L);
+        Venta venta = new Venta(cajero, LocalDateTime.now());
+        venta.agregar(producto, 1, List.of(loteConId(producto, sucursal, 1, 401L)));
+        ReflectionTestUtils.setField(venta, "id", 91L);
+        ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 81L);
+        when(ventas.buscarParaAnular(91L)).thenReturn(Optional.of(venta));
+        List<SalidaOriginal> salida = List.of(salida(81L, 15L, 1, 401L, 1));
+        when(ventas.buscarSalidasOriginales(91L)).thenReturn(salida);
+        when(lotes.buscarParaRestaurar(anyCollection())).thenReturn(List.of());
+
+        assertThrows(DatoInvalidoException.class,
+                () -> servicio().anular(91L, new SolicitudAnulacion("Motivo"), GERENTE));
+        verify(lotes).buscarParaRestaurar(anyCollection());
+        verify(anulaciones, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+        assertEquals(Estado.REGISTRADA, venta.getEstado());
+    }
+
+    @Test
+    void consultarLimitaSucursalYAplicaFiltrosConPaginacionAcotada() {
+        Sucursal sucursal = Datos.sucursal(3, "Centro");
+        Usuario gerente = new Usuario("Gerente", "gerente", "hash", Rol.GERENTE, sucursal);
+        ReflectionTestUtils.setField(gerente, "id", 44L);
+        when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
+        when(ventas.buscarDeSucursal(org.mockito.ArgumentMatchers.eq(3L), org.mockito.ArgumentMatchers.eq(88L),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq(Estado.ANULADA), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 50), 0));
+
+        var pagina = servicio().consultar(GERENTE, 88L, HOY, Estado.ANULADA, -1, 500);
+
+        assertEquals(0, pagina.pagina());
+        assertEquals(50, pagina.tamanio());
+        var captor = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+        verify(ventas).buscarDeSucursal(org.mockito.ArgumentMatchers.eq(3L), org.mockito.ArgumentMatchers.eq(88L),
+                org.mockito.ArgumentMatchers.eq(HOY.atStartOfDay()),
+                org.mockito.ArgumentMatchers.eq(HOY.plusDays(1).atStartOfDay()),
+                org.mockito.ArgumentMatchers.eq(Estado.ANULADA), captor.capture());
+        assertEquals("fechaHora: DESC,id: DESC", captor.getValue().getSort().toString());
+    }
 
     @Test
     void buscarProductoParaVenta_devuelvePrecioExistenciaYRecetaDeLaSucursalAutenticada() {
@@ -311,7 +519,8 @@ class VentaServiceTest {
     }
 
     private VentaService servicio() {
-        return new VentaService(lotes, productos, usuarios, ventas, recetas, RELOJ);
+        return new VentaService(lotes, productos, usuarios, ventas, recetas, anulaciones,
+                new PermisoService(), RELOJ);
     }
 
     private Sucursal cajaAbierta() {
@@ -332,6 +541,23 @@ class VentaServiceTest {
 
     private static Lote lote(Producto producto, Sucursal sucursal, int cantidad, LocalDate vencimiento) {
         return new Lote("Lote-" + vencimiento, cantidad, BigDecimal.ONE, vencimiento, producto, sucursal, null);
+    }
+
+    private static Lote loteConId(Producto producto, Sucursal sucursal, int cantidad, Long id) {
+        Lote lote = lote(producto, sucursal, cantidad, HOY.plusDays(10));
+        ReflectionTestUtils.setField(lote, "id", id);
+        return lote;
+    }
+
+    private static SalidaOriginal salida(Long detalleId, Long productoId, int cantidadDetalle,
+            Long loteId, int cantidad) {
+        SalidaOriginal salida = mock(SalidaOriginal.class);
+        when(salida.getDetalleId()).thenReturn(detalleId);
+        when(salida.getProductoId()).thenReturn(productoId);
+        when(salida.getCantidadDetalle()).thenReturn(cantidadDetalle);
+        when(salida.getLoteId()).thenReturn(loteId);
+        when(salida.getCantidad()).thenReturn(cantidad);
+        return salida;
     }
 
     private static ConfirmacionVenta solicitud(int cantidad) {

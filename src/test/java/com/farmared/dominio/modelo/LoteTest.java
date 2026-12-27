@@ -1,6 +1,7 @@
 package com.farmared.dominio.modelo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -9,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.farmared.Datos;
+import com.farmared.dominio.excepcion.DatoInvalidoException;
 
 class LoteTest {
 
@@ -31,5 +33,34 @@ class LoteTest {
         // Cuando se revisa hoy, entonces indica los días que faltan y su estado (SUP-5)
         assertEquals(dias, lote.diasRestantes(HOY));
         assertEquals(estado, lote.estadoAlerta(HOY));
+    }
+
+    @org.junit.jupiter.api.Test
+    void restaurarPermiteLoteEnCeroAunqueEsteVencido() {
+        Lote lote = crearLote(0);
+
+        lote.restaurar(5);
+
+        assertEquals(5, lote.getCantidad());
+        assertEquals(EstadoAlerta.VENCIDO, lote.estadoAlerta(HOY));
+    }
+
+    @org.junit.jupiter.api.Test
+    void restaurarRechazaCantidadNoPositivaYDesbordamiento() {
+        Lote lote = crearLote(3);
+
+        assertThrows(DatoInvalidoException.class, () -> lote.restaurar(0));
+        assertThrows(DatoInvalidoException.class, () -> lote.restaurar(-1));
+        Lote lleno = crearLote(Integer.MAX_VALUE);
+        assertThrows(DatoInvalidoException.class, () -> lleno.restaurar(1));
+        assertEquals(3, lote.getCantidad());
+    }
+
+    private static Lote crearLote(int cantidad) {
+        Lote lote = new Lote("L-100", 1, new BigDecimal("2.50"), HOY.minusDays(1),
+                new Producto("MED-001", "Amoxicilina", "Caja de 21", new BigDecimal("48.00"), "Antibióticos", true, 10),
+                Datos.sucursal(1, "Centro"), new Proveedor("Distribuidora", "123-4", "5555-0101"));
+        org.springframework.test.util.ReflectionTestUtils.setField(lote, "cantidad", cantidad);
+        return lote;
     }
 }

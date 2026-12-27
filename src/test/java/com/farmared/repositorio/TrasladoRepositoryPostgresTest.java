@@ -16,7 +16,7 @@ import com.farmared.dominio.modelo.EstadoTraslado;
 /** Ejecutar contra PostgreSQL local para comprobar la consulta real del reporte. */
 @EnabledIfEnvironmentVariable(named = "FARMARED_REPORTES_POSTGRES", matches = "true")
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:postgresql://localhost:5434/farmared",
+        "spring.datasource.url=${FARMARED_KAN53_DB_URL:${FARMARED_REPORTES_DB_URL:jdbc:postgresql://localhost:5434/farmared}}",
         "spring.datasource.username=farmared",
         "spring.datasource.password=farmared_dev",
         "spring.jpa.hibernate.ddl-auto=none",
