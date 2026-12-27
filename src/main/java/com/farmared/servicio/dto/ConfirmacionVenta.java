@@ -9,10 +9,14 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
+/** Datos para confirmar una venta y, si corresponde, registrar la receta asociada. */
 public record ConfirmacionVenta(
         @NotEmpty(message = "Agrega al menos un producto al carrito.")
-        List<@NotNull(message = "Falta una línea de la venta.") @Valid Linea> lineas) {
+        List<@NotNull(message = "Falta una línea de la venta.") @Valid Linea> lineas,
+        @Size(max = 20, message = "El número de colegiado no puede superar 20 caracteres.") String numeroColegiado,
+        @Size(max = 120, message = "El nombre del paciente no puede superar 120 caracteres.") String nombrePaciente) {
 
     public record Linea(
             @NotNull(message = "Elige el producto.") @Positive(message = "El producto no es válido.") Long productoId,

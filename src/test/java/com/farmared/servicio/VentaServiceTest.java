@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -33,12 +34,14 @@ import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.TurnoCerradoException;
 import com.farmared.dominio.modelo.Lote;
 import com.farmared.dominio.modelo.Producto;
+import com.farmared.dominio.modelo.Receta;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Sucursal;
 import com.farmared.dominio.modelo.Usuario;
 import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.LoteRepository.ExistenciaParaVenta;
 import com.farmared.repositorio.ProductoRepository;
+import com.farmared.repositorio.RecetaRepository;
 import com.farmared.repositorio.UsuarioRepository;
 import com.farmared.repositorio.VentaRepository;
 import com.farmared.servicio.dto.ConfirmacionVenta;
@@ -61,6 +64,8 @@ class VentaServiceTest {
     private UsuarioRepository usuarios;
     @Mock
     private VentaRepository ventas;
+    @Mock
+    private RecetaRepository recetas;
 
     @Test
     void buscarProductoParaVenta_devuelvePrecioExistenciaYRecetaDeLaSucursalAutenticada() {
@@ -111,6 +116,52 @@ class VentaServiceTest {
         assertEquals(stockSegundo, segundo.getCantidad());
         assertEquals(new BigDecimal(total), registrada.total());
         verify(ventas).save(any());
+        verifyNoInteractions(recetas);
+    }
+
+    @Test
+    void productoConReceta_yDatosCompletos_guardaUnaRecetaLimpiaAsociadaALaVenta() {
+        Sucursal sucursal = cajaAbierta();
+        Producto producto = productoDisponible(true);
+        Lote lote = lote(producto, sucursal, 5, HOY);
+        when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of(lote));
+        when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
+
+        servicio().confirmar(CAJERO, solicitud(2, " 12345 ", " Ana López "));
+
+        ArgumentCaptor<Receta> capturada = ArgumentCaptor.forClass(Receta.class);
+        verify(recetas).save(capturada.capture());
+        assertEquals("12345", capturada.getValue().getNumeroColegiado());
+        assertEquals("Ana López", capturada.getValue().getNombrePaciente());
+        assertEquals(3, lote.getCantidad());
+    }
+
+    @Test
+    void recetaSinNumeroColegiado_rechazaConCampoEspecificoAntesDeBloquearLotes() {
+        cajaAbierta();
+        productoDisponible(true);
+
+        var error = assertThrows(DatoInvalidoException.class,
+                () -> servicio().confirmar(CAJERO, solicitud(1, "  ", "Ana López")));
+
+        assertEquals("numeroColegiado", error.getCampo());
+        assertEquals("Escribe el número de colegiado.", error.getMessage());
+        verifyNoInteractions(lotes, recetas);
+        verify(ventas, never()).save(any());
+    }
+
+    @Test
+    void recetaSinNombrePaciente_rechazaConCampoEspecificoAntesDeBloquearLotes() {
+        cajaAbierta();
+        productoDisponible(true);
+
+        var error = assertThrows(DatoInvalidoException.class,
+                () -> servicio().confirmar(CAJERO, solicitud(1, "12345", "  ")));
+
+        assertEquals("nombrePaciente", error.getCampo());
+        assertEquals("Escribe el nombre del paciente.", error.getMessage());
+        verifyNoInteractions(lotes, recetas);
+        verify(ventas, never()).save(any());
     }
 
     @Test
@@ -148,24 +199,26 @@ class VentaServiceTest {
     @Test
     void carritoVacio_rechazaLaVentaAntesDeConsultar() {
         assertThrows(DatoInvalidoException.class,
-                () -> servicio().confirmar(CAJERO, new ConfirmacionVenta(List.of())));
-        verifyNoInteractions(lotes, productos, usuarios, ventas);
+                () -> servicio().confirmar(CAJERO, new ConfirmacionVenta(List.of(), null, null)));
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
     }
 
     @Test
     void productoRepetido_rechazaLaVentaAntesDeConsultar() {
         var linea = solicitud(2).lineas().get(0);
         assertThrows(DatoInvalidoException.class,
-                () -> servicio().confirmar(CAJERO, new ConfirmacionVenta(List.of(linea, linea))));
-        verifyNoInteractions(lotes, productos, usuarios, ventas);
+                () -> servicio().confirmar(CAJERO, new ConfirmacionVenta(List.of(linea, linea), null, null)));
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
     }
 
     @Test
     void recetaObligatoria_rechazaLaVentaAntesDeBloquearLotes() {
         cajaAbierta();
         productoDisponible(true);
-        assertThrows(DatoInvalidoException.class, () -> servicio().confirmar(CAJERO, solicitud(2)));
-        verifyNoInteractions(lotes);
+        var error = assertThrows(DatoInvalidoException.class,
+                () -> servicio().confirmar(CAJERO, solicitud(2)));
+        assertEquals("Escribe el número de colegiado.", error.getMessage());
+        verifyNoInteractions(lotes, recetas);
         verify(ventas, never()).save(any());
     }
 
@@ -186,7 +239,7 @@ class VentaServiceTest {
     }
 
     private VentaService servicio() {
-        return new VentaService(lotes, productos, usuarios, ventas, RELOJ);
+        return new VentaService(lotes, productos, usuarios, ventas, recetas, RELOJ);
     }
 
     private Sucursal cajaAbierta() {
@@ -210,6 +263,12 @@ class VentaServiceTest {
     }
 
     private static ConfirmacionVenta solicitud(int cantidad) {
-        return new ConfirmacionVenta(List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.valueOf(cantidad))));
+        return solicitud(cantidad, null, null);
+    }
+
+    private static ConfirmacionVenta solicitud(int cantidad, String numeroColegiado, String nombrePaciente) {
+        return new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.valueOf(cantidad))), numeroColegiado,
+                nombrePaciente);
     }
 }
