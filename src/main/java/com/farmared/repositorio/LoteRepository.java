@@ -2,12 +2,14 @@ package com.farmared.repositorio;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 import jakarta.persistence.LockModeType;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -39,6 +41,16 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
             """)
     List<Lote> buscarParaVenta(@Param("sucursalId") Long sucursalId, @Param("productoId") Long productoId,
             @Param("hoy") LocalDate hoy);
+
+    /** Bloquea todos los lotes de origen, incluso agotados o vencidos, en el orden del alta de ventas. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"producto", "sucursal"})
+    @Query("""
+            select l from Lote l
+            where l.id in :ids
+            order by l.producto.id, l.fechaVencimiento, l.id
+            """)
+    List<Lote> buscarParaRestaurar(@Param("ids") Collection<Long> ids);
 
     /** Detecta existencia vencida cuando no quedan lotes vendibles para el producto. */
     boolean existsBySucursal_IdAndProducto_IdAndFechaVencimientoBeforeAndCantidadGreaterThan(Long sucursalId,

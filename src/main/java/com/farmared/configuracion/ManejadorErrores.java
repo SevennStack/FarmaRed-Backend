@@ -3,6 +3,8 @@ package com.farmared.configuracion;
 import java.util.Map;
 import java.util.TreeMap;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -67,8 +69,11 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     /** Spring la lanza cuando el rol no cumple el permiso del controlador. */
     @ExceptionHandler
     @ResponseStatus(HttpStatus.FORBIDDEN)
-    RespuestaError rolSinPermiso(AccessDeniedException error) {
-        return respuesta(new OperacionNoPermitidaException("Tu rol no permite hacer esta operación."));
+    RespuestaError rolSinPermiso(AccessDeniedException error, HttpServletRequest solicitud) {
+        String mensaje = solicitud.getRequestURI().matches(".*/ventas/[0-9]+/anulacion")
+                ? "Únicamente el gerente puede anular ventas."
+                : "Tu rol no permite hacer esta operación.";
+        return respuesta(new OperacionNoPermitidaException(mensaje));
     }
 
     @ExceptionHandler

@@ -57,4 +57,17 @@ public class DetalleVenta {
     @Embeddable
     public record SalidaLote(Long loteId, int cantidad) {
     }
+
+    public Long getProductoId() {
+        return producto.getId();
+    }
+
+    public int getCantidad() {
+        return cantidad;
+    }
+
+    /** Devuelve una copia inmutable de las cantidades históricas, sin exponer la colección JPA. */
+    public Set<SalidaLote> getSalidas() {
+        return Set.copyOf(salidas);
+    }
 }
