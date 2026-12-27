@@ -22,6 +22,7 @@ import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.ProveedorRepository;
 import com.farmared.repositorio.SucursalRepository;
 import com.farmared.servicio.dto.DatosAlertaLote;
+import com.farmared.servicio.dto.DatosExistencia;
 import com.farmared.servicio.dto.DatosLote;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
@@ -94,6 +95,37 @@ public class LoteService {
         LocalDate hoy = LocalDate.now(reloj);
         return lotes.buscarAlertas(sucursal.getId(), hoy.plusDays(Lote.DIAS_DE_ALERTA)).stream()
                 .map(lote -> new DatosAlertaLote(lote, hoy))
+                .toList();
+    }
+
+    /** Consulta las existencias por producto o sucursal, incluyendo combinaciones sin lotes. */
+    @Transactional(readOnly = true)
+    public List<DatosExistencia> consultarExistencias(Long productoId, Long sucursalId) {
+        if (productoId == null && sucursalId == null) {
+            throw new DatoInvalidoException("productoId", "Elige un producto o una sucursal.");
+        }
+
+        Producto productoFiltrado = productoId == null ? null : buscarProducto(productoId);
+        Sucursal sucursalFiltrada = sucursalId == null ? null : buscarSucursal(sucursalId);
+        List<Producto> productosConsultados = productoFiltrado == null
+                ? productos.findAll(Sort.by("nombre", "id"))
+                : List.of(productoFiltrado);
+        List<Sucursal> sucursalesConsultadas = sucursalFiltrada == null
+                ? sucursales.findAll(Sort.by("nombre", "id"))
+                : List.of(sucursalFiltrada);
+
+        LocalDate hoy = LocalDate.now(reloj);
+        record Clave(Long productoId, Long sucursalId) {}
+        var lotesPorCombinacion = lotes.buscarExistencias(productoId, sucursalId).stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        lote -> new Clave(lote.getProducto().getId(), lote.getSucursal().getId())));
+
+        return productosConsultados.stream()
+                .flatMap(producto -> sucursalesConsultadas.stream()
+                        .map(sucursal -> DatosExistencia.de(producto, sucursal,
+                                lotesPorCombinacion.getOrDefault(new Clave(producto.getId(), sucursal.getId()),
+                                        List.of()),
+                                hoy)))
                 .toList();
     }
 

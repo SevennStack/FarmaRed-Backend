@@ -17,6 +17,18 @@ import com.farmared.dominio.modelo.Lote;
 
 public interface LoteRepository extends JpaRepository<Lote, Long> {
 
+    /** Lotes de los filtros indicados, con sus datos para el detalle de existencias. */
+    @Query("""
+            select l from Lote l
+            join fetch l.producto
+            join fetch l.sucursal
+            join fetch l.proveedor
+            where (:productoId is null or l.producto.id = :productoId)
+                and (:sucursalId is null or l.sucursal.id = :sucursalId)
+            order by l.fechaVencimiento, l.producto.id, l.sucursal.id, l.numero, l.id
+            """)
+    List<Lote> buscarExistencias(@Param("productoId") Long productoId, @Param("sucursalId") Long sucursalId);
+
     /** Bloquea la existencia vendible hasta registrar o revertir la venta. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

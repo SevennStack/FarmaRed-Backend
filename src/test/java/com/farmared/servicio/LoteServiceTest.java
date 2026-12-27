@@ -29,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.farmared.Datos;
 import com.farmared.dominio.excepcion.DatoDuplicadoException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
+import com.farmared.dominio.excepcion.NoEncontradoException;
 import com.farmared.dominio.excepcion.ProductoInactivoException;
 import com.farmared.dominio.modelo.EstadoAlerta;
 import com.farmared.dominio.modelo.Lote;
@@ -41,6 +42,7 @@ import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.ProveedorRepository;
 import com.farmared.repositorio.SucursalRepository;
 import com.farmared.servicio.dto.DatosAlertaLote;
+import com.farmared.servicio.dto.DatosExistencia;
 import com.farmared.servicio.dto.DatosLote;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
@@ -157,6 +159,114 @@ class LoteServiceTest {
         when(lotes.buscar(any(), any(), any(), any())).thenReturn(new PageImpl<>(java.util.List.of()));
 
         assertEquals(0, servicio.consultar(usuario, "", null, 0, 10).totalElementos());
+    }
+
+    @Test
+    void consultarExistencias_conAmbosFiltros_sumaLotesVigentesYConservaDetalle() {
+        when(lotes.buscarExistencias(3L, 1L)).thenReturn(List.of(
+                lote(1, 30, HOY), lote(2, 20, HOY.plusDays(1)), lote(3, 10, HOY.minusDays(1))));
+
+        DatosExistencia resultado = servicio.consultarExistencias(3L, 1L).get(0);
+
+        assertEquals(50, resultado.disponibles());
+        assertEquals(10, resultado.vencidas());
+        assertEquals(3, resultado.lotes().size());
+        assertEquals(List.of(false, false, true), resultado.lotes().stream().map(DatosExistencia.Detalle::vencido)
+                .toList());
+    }
+
+    @Test
+    void consultarExistencias_soloLotesVencidos_muestraCeroDisponibles() {
+        when(lotes.buscarExistencias(3L, 1L)).thenReturn(List.of(lote(1, 10, HOY.minusDays(1))));
+
+        DatosExistencia resultado = servicio.consultarExistencias(3L, 1L).get(0);
+
+        assertEquals(0, resultado.disponibles());
+        assertEquals(10, resultado.vencidas());
+        assertTrue(resultado.lotes().get(0).vencido());
+    }
+
+    @Test
+    void consultarExistencias_sinLotes_devuelveCeroYDetalleVacio() {
+        DatosExistencia resultado = servicio.consultarExistencias(3L, 1L).get(0);
+
+        assertEquals(0, resultado.disponibles());
+        assertEquals(0, resultado.vencidas());
+        assertTrue(resultado.lotes().isEmpty());
+    }
+
+    @Test
+    void consultarExistencias_soloProducto_incluyeSucursalesSinLotesSeparadas() {
+        Sucursal norte = Datos.sucursal(2, "Norte");
+        when(sucursales.findAll(any(org.springframework.data.domain.Sort.class))).thenReturn(List.of(sucursal, norte));
+        when(lotes.buscarExistencias(3L, null)).thenReturn(List.of(
+                lote(1, 30, HOY), new Lote("L-200", 12, new BigDecimal("2.50"), HOY.minusDays(1), producto,
+                        norte, proveedor)));
+
+        List<DatosExistencia> resultados = servicio.consultarExistencias(3L, null);
+
+        assertEquals(2, resultados.size());
+        assertEquals(1L, resultados.get(0).sucursalId());
+        assertEquals(30, resultados.get(0).disponibles());
+        assertEquals(0, resultados.get(0).vencidas());
+        assertEquals(2L, resultados.get(1).sucursalId());
+        assertEquals(0, resultados.get(1).disponibles());
+        assertEquals(12, resultados.get(1).vencidas());
+    }
+
+    @Test
+    void consultarExistencias_soloSucursal_incluyeProductosSinLotes() {
+        Producto otroProducto = Datos.conId(new Producto("MED-002", "Ibuprofeno", "Caja", new BigDecimal("15.00"),
+                "Analgésicos", false, 5), 4);
+        when(productos.findAll(any(org.springframework.data.domain.Sort.class))).thenReturn(List.of(producto,
+                otroProducto));
+        when(lotes.buscarExistencias(null, 1L)).thenReturn(List.of(lote(1, 30, HOY)));
+
+        List<DatosExistencia> resultados = servicio.consultarExistencias(null, 1L);
+
+        assertEquals(2, resultados.size());
+        assertEquals(30, resultados.get(0).disponibles());
+        assertEquals(0, resultados.get(1).disponibles());
+        assertTrue(resultados.get(1).lotes().isEmpty());
+    }
+
+    @Test
+    void consultarExistencias_sinFiltros_esRechazadoAntesDeConsultarRepositorios() {
+        assertThrows(DatoInvalidoException.class, () -> servicio.consultarExistencias(null, null));
+
+        verifyNoInteractions(lotes, productos, sucursales);
+    }
+
+    @Test
+    void consultarExistencias_productoInexistente_esRechazadoAntesDeBuscarLotes() {
+        when(productos.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(DatoInvalidoException.class, () -> servicio.consultarExistencias(99L, null));
+
+        verifyNoInteractions(lotes, sucursales);
+    }
+
+    @Test
+    void consultarExistencias_sucursalInexistente_esRechazadaAntesDeBuscarLotes() {
+        when(sucursales.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(NoEncontradoException.class, () -> servicio.consultarExistencias(null, 99L));
+
+        verifyNoInteractions(lotes, productos);
+    }
+
+    @Test
+    void consultarExistencias_porProductoNoMezclaExistenciasDeSucursales() {
+        Sucursal norte = Datos.sucursal(2, "Norte");
+        when(sucursales.findAll(any(org.springframework.data.domain.Sort.class))).thenReturn(List.of(sucursal, norte));
+        when(lotes.buscarExistencias(3L, null)).thenReturn(List.of(
+                lote(1, 30, HOY), new Lote("L-200", 20, new BigDecimal("2.50"), HOY, producto, norte, proveedor)));
+
+        List<DatosExistencia> resultados = servicio.consultarExistencias(3L, null);
+
+        assertEquals(30, resultados.get(0).disponibles());
+        assertEquals(20, resultados.get(1).disponibles());
+        verify(lotes).buscarExistencias(3L, null);
     }
 
     // HU-14 C1
