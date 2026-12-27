@@ -71,6 +71,7 @@ public class VentaService {
                 throw new DatoInvalidoException("lineas", "Agrupa en una sola línea las unidades del mismo producto.");
             }
         }
+        validarDatosAfiliacion(solicitud);
 
         Usuario cajero = usuarios.buscarParaOperacionDeCaja(usuario.id())
                 .filter(persona -> persona.isActivo() && persona.getRol() == Rol.CAJERO
@@ -102,12 +103,27 @@ public class VentaService {
             }
             venta.agregar(producto, linea.getValue(), lotesVendibles);
         }
+        if (Boolean.TRUE.equals(solicitud.clienteAfiliado())) {
+            venta.aplicarDescuentoAfiliacion(solicitud.numeroTarjeta());
+        }
         Venta registrada = ventas.save(venta);
         if (requiereReceta) {
             recetas.save(new Receta(registrada, solicitud.numeroColegiado(), solicitud.nombrePaciente()));
         }
         return new VentaRegistrada(registrada.getId(), registrada.getFechaHora(), registrada.getSubtotal(),
-                registrada.getTotal());
+                registrada.getDescuento(), registrada.getTotal());
+    }
+
+    /** Comprueba que la afiliación marcada tenga tarjeta y evita guardar tarjetas sin afiliación. */
+    private static void validarDatosAfiliacion(ConfirmacionVenta solicitud) {
+        boolean afiliado = Boolean.TRUE.equals(solicitud.clienteAfiliado());
+        String tarjeta = solicitud.numeroTarjeta();
+        if (afiliado && (tarjeta == null || tarjeta.isBlank())) {
+            throw new DatoInvalidoException("numeroTarjeta", "Escribe el número de tarjeta.");
+        }
+        if (!afiliado && tarjeta != null && !tarjeta.isBlank()) {
+            throw new DatoInvalidoException("numeroTarjeta", "Marca la afiliación para usar el número de tarjeta.");
+        }
     }
 
     /** Rechaza los datos ausentes antes de bloquear existencias o registrar la venta. */

@@ -1,11 +1,13 @@
 package com.farmared.dominio.modelo;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -27,6 +29,7 @@ public class Venta {
     }
 
     private static final BigDecimal IMPORTE_MAXIMO = new BigDecimal("99999999.99");
+    private static final BigDecimal DESCUENTO_AFILIACION = new BigDecimal("0.10");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -35,6 +38,8 @@ public class Venta {
     private BigDecimal subtotal = BigDecimal.ZERO;
     private BigDecimal descuento = BigDecimal.ZERO;
     private BigDecimal total = BigDecimal.ZERO;
+    @Column(name = "numero_tarjeta", length = 30)
+    private String numeroTarjeta;
     @Enumerated(EnumType.STRING)
     private Estado estado = Estado.REGISTRADA;
 
@@ -69,6 +74,19 @@ public class Venta {
         total = nuevoSubtotal;
     }
 
+    /** Aplica una sola vez el descuento de afiliación sobre el subtotal de la venta. */
+    public void aplicarDescuentoAfiliacion(String tarjeta) {
+        if (numeroTarjeta != null || descuento.signum() > 0) {
+            throw new DatoInvalidoException("descuento", "Los descuentos no se acumulan.");
+        }
+        if (tarjeta == null || tarjeta.isBlank()) {
+            throw new DatoInvalidoException("numeroTarjeta", "Escribe el número de tarjeta.");
+        }
+        numeroTarjeta = tarjeta.strip();
+        descuento = subtotal.multiply(DESCUENTO_AFILIACION).setScale(2, RoundingMode.HALF_UP);
+        total = subtotal.subtract(descuento);
+    }
+
     public Long getId() {
         return id;
     }
@@ -79,6 +97,14 @@ public class Venta {
 
     public BigDecimal getSubtotal() {
         return subtotal;
+    }
+
+    public BigDecimal getDescuento() {
+        return descuento;
+    }
+
+    public String getNumeroTarjeta() {
+        return numeroTarjeta;
     }
 
     public BigDecimal getTotal() {

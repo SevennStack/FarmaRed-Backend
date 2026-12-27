@@ -38,6 +38,7 @@ import com.farmared.dominio.modelo.Receta;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Sucursal;
 import com.farmared.dominio.modelo.Usuario;
+import com.farmared.dominio.modelo.Venta;
 import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.LoteRepository.ExistenciaParaVenta;
 import com.farmared.repositorio.ProductoRepository;
@@ -115,8 +116,79 @@ class VentaServiceTest {
         assertEquals(stockPrimero, primero.getCantidad());
         assertEquals(stockSegundo, segundo.getCantidad());
         assertEquals(new BigDecimal(total), registrada.total());
+        assertEquals(BigDecimal.ZERO, registrada.descuento());
         verify(ventas).save(any());
         verifyNoInteractions(recetas);
+    }
+
+    @Test
+    void afiliadoConTarjeta_aplicaDiezPorCientoGuardaTarjetaYRechazaAcumularOtroDescuento() {
+        Sucursal sucursal = cajaAbierta();
+        Producto producto = productoDisponible(false);
+        Lote lote = lote(producto, sucursal, 20, HOY);
+        when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of(lote));
+        when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.TEN)), null, null, true, "  TARJETA-01  ");
+
+        var registrada = servicio().confirmar(CAJERO, solicitud);
+
+        ArgumentCaptor<Venta> capturada = ArgumentCaptor.forClass(Venta.class);
+        verify(ventas).save(capturada.capture());
+        Venta venta = capturada.getValue();
+        assertEquals(new BigDecimal("200.00"), registrada.subtotal());
+        assertEquals(new BigDecimal("20.00"), registrada.descuento());
+        assertEquals(new BigDecimal("180.00"), registrada.total());
+        assertEquals("TARJETA-01", venta.getNumeroTarjeta());
+        assertEquals(new BigDecimal("20.00"), venta.getDescuento());
+        assertEquals(new BigDecimal("180.00"), venta.getTotal());
+
+        var error = assertThrows(DatoInvalidoException.class,
+                () -> venta.aplicarDescuentoAfiliacion("OTRA-TARJETA"));
+        assertEquals("Los descuentos no se acumulan.", error.getMessage());
+        assertEquals(new BigDecimal("20.00"), venta.getDescuento());
+        assertEquals(new BigDecimal("180.00"), venta.getTotal());
+    }
+
+    @Test
+    void afiliadoSinTarjeta_rechazaAntesDeConsultarExistencias() {
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, "  ");
+
+        var error = assertThrows(DatoInvalidoException.class, () -> servicio().confirmar(CAJERO, solicitud));
+
+        assertEquals("numeroTarjeta", error.getCampo());
+        assertEquals("Escribe el número de tarjeta.", error.getMessage());
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
+    }
+
+    @Test
+    void tarjetaSinMarcarAfiliacion_rechazaLaSolicitud() {
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, false, "TARJETA-03");
+
+        var error = assertThrows(DatoInvalidoException.class, () -> servicio().confirmar(CAJERO, solicitud));
+
+        assertEquals("numeroTarjeta", error.getCampo());
+        assertEquals("Marca la afiliación para usar el número de tarjeta.", error.getMessage());
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
+    }
+
+    @Test
+    void descuentoDeMedioCentavo_seRedondeaAHalfUp() {
+        Sucursal sucursal = cajaAbierta();
+        Producto producto = productoDisponible(false);
+        ReflectionTestUtils.setField(producto, "precio", new BigDecimal("0.05"));
+        Lote lote = lote(producto, sucursal, 1, HOY);
+        when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of(lote));
+        when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, "TARJETA-02");
+
+        var registrada = servicio().confirmar(CAJERO, solicitud);
+
+        assertEquals(new BigDecimal("0.01"), registrada.descuento());
+        assertEquals(new BigDecimal("0.04"), registrada.total());
     }
 
     @Test
