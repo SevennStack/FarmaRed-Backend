@@ -23,6 +23,7 @@ import com.farmared.dominio.modelo.EstadoAlerta;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.servicio.LoteService;
 import com.farmared.servicio.dto.DatosAlertaLote;
+import com.farmared.servicio.dto.DatosExistencia;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
 
@@ -35,6 +36,43 @@ class LoteControllerTest extends PruebaDeControlador {
 
     @MockitoBean
     private LoteService lotes;
+
+    @Test
+    void gerente_consultaExistenciasDeOtraSucursal() throws Exception {
+        conSesion(Rol.GERENTE);
+        when(lotes.consultarExistencias(3L, 2L)).thenReturn(List.of(
+                new DatosExistencia(3L, "MED-001", "Amoxicilina", "Caja de 21", 2L, "Norte", 50, 10,
+                        List.of())));
+
+        mockMvc.perform(get("/lotes/existencias").param("productoId", "3").param("sucursalId", "2")
+                .header("Authorization", TOKEN)).andExpect(status().isOk())
+                .andExpect(content().json("""
+                        [{"productoId":3,"codigo":"MED-001","producto":"Amoxicilina","presentacion":"Caja de 21",
+                          "sucursalId":2,"sucursal":"Norte","disponibles":50,"vencidas":10,"lotes":[]}]"""));
+
+        verify(lotes).consultarExistencias(3L, 2L);
+    }
+
+    @Test
+    void gerente_consultaExistenciasConUnSoloFiltro() throws Exception {
+        conSesion(Rol.GERENTE);
+
+        mockMvc.perform(get("/lotes/existencias").param("sucursalId", "2").header("Authorization", TOKEN))
+                .andExpect(status().isOk());
+
+        verify(lotes).consultarExistencias(null, 2L);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Rol.class, names = "GERENTE", mode = EnumSource.Mode.EXCLUDE)
+    void otroRol_noPuedeConsultarExistencias(Rol rol) throws Exception {
+        conSesion(rol);
+
+        mockMvc.perform(get("/lotes/existencias").param("productoId", "3").header("Authorization", TOKEN))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(lotes);
+    }
 
     @Test
     void bodeguero_registraUnLote() throws Exception {
