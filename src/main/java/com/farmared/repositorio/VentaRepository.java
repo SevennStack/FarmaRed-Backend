@@ -1,16 +1,68 @@
 package com.farmared.repositorio;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.farmared.dominio.modelo.Venta;
+import com.farmared.dominio.modelo.Venta.Estado;
 
 public interface VentaRepository extends JpaRepository<Venta, Long> {
 
     @Query(value = "select exists (select 1 from cierre_turno where cajero_id = :cajeroId and fecha = :fecha)",
             nativeQuery = true)
     boolean turnoCerrado(@Param("cajeroId") Long cajeroId, @Param("fecha") LocalDate fecha);
+
+    /** Serializa las anulaciones de la misma venta antes de comprobar su estado. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Venta v where v.id = :id")
+    Optional<Venta> buscarParaAnular(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = {"cajero", "anulacion", "anulacion.gerente"})
+    @Query(value = """
+            select v from Venta v
+            where v.sucursal.id = :sucursalId
+              and v.id = coalesce(:ventaId, v.id)
+              and v.fechaHora >= :desde
+              and v.fechaHora < :hasta
+              and v.estado = coalesce(:estado, v.estado)
+            """, countQuery = """
+            select count(v) from Venta v
+            where v.sucursal.id = :sucursalId
+              and v.id = coalesce(:ventaId, v.id)
+              and v.fechaHora >= :desde
+              and v.fechaHora < :hasta
+              and v.estado = coalesce(:estado, v.estado)
+            """)
+    Page<Venta> buscarDeSucursal(@Param("sucursalId") Long sucursalId, @Param("ventaId") Long ventaId,
+            @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta,
+            @Param("estado") Estado estado, Pageable pagina);
+
+    @Query("""
+            select d.id as detalleId, d.producto.id as productoId, d.cantidad as cantidadDetalle,
+                   s.loteId as loteId, s.cantidad as cantidad
+            from DetalleVenta d join d.salidas s
+            where d.venta.id = :ventaId
+            order by d.producto.id, s.loteId
+            """)
+    List<SalidaOriginal> buscarSalidasOriginales(@Param("ventaId") Long ventaId);
+
+    interface SalidaOriginal {
+        Long getDetalleId();
+        Long getProductoId();
+        Integer getCantidadDetalle();
+        Long getLoteId();
+        Integer getCantidad();
+    }
 }

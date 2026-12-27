@@ -75,6 +75,20 @@ public class Lote {
         cantidad -= unidades;
     }
 
+    /** Restaura unidades vendidas, aunque el lote haya vencido o quedado en cero. */
+    public void restaurar(int unidades) {
+        if (unidades <= 0) {
+            throw new DatoInvalidoException("cantidad", "La devolución debe ser positiva.");
+        }
+        if (cantidad < 0) {
+            throw new DatoInvalidoException("cantidad", "La existencia actual del lote no es válida.");
+        }
+        if (unidades > Integer.MAX_VALUE - cantidad) {
+            throw new DatoInvalidoException("cantidad", "La devolución supera el máximo permitido para el lote.");
+        }
+        cantidad += unidades;
+    }
+
     public Long getId() {
         return id;
     }

@@ -16,15 +16,17 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.OneToMany;
 
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.ExistenciaInsuficienteException;
+import com.farmared.dominio.excepcion.VentaYaAnuladaException;
 
 @Entity
 public class Venta {
 
-    private enum Estado {
+    public enum Estado {
         REGISTRADA, ANULADA
     }
 
@@ -49,6 +51,8 @@ public class Venta {
     private Sucursal sucursal;
     @OneToMany(mappedBy = "venta", cascade = CascadeType.PERSIST)
     private List<DetalleVenta> detalles = new ArrayList<>();
+    @OneToOne(mappedBy = "venta", fetch = FetchType.LAZY)
+    private Anulacion anulacion;
 
     protected Venta() {
     }
@@ -87,6 +91,14 @@ public class Venta {
         total = subtotal.subtract(descuento);
     }
 
+    /** Cambia únicamente el estado; los importes y detalles históricos permanecen intactos. */
+    public void anular() {
+        if (estado == Estado.ANULADA) {
+            throw new VentaYaAnuladaException();
+        }
+        estado = Estado.ANULADA;
+    }
+
     public Long getId() {
         return id;
     }
@@ -109,5 +121,25 @@ public class Venta {
 
     public BigDecimal getTotal() {
         return total;
+    }
+
+    public Estado getEstado() {
+        return estado;
+    }
+
+    public Usuario getCajero() {
+        return cajero;
+    }
+
+    public Sucursal getSucursal() {
+        return sucursal;
+    }
+
+    public List<DetalleVenta> getDetalles() {
+        return List.copyOf(detalles);
+    }
+
+    public Anulacion getAnulacion() {
+        return anulacion;
     }
 }
