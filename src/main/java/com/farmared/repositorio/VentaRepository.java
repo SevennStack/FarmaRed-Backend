@@ -49,6 +49,25 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
             @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta,
             @Param("estado") Estado estado, Pageable pagina);
 
+    @Query(value = """
+            select new com.farmared.repositorio.VentaReporte(v.sucursal.id, v.sucursal.nombre,
+                   count(v.id), coalesce(sum(v.total), 0))
+            from Venta v
+            where v.fechaHora >= :desde
+              and v.fechaHora < :hasta
+              and v.estado = :estado
+            group by v.sucursal.id, v.sucursal.nombre
+            order by v.sucursal.nombre
+            """, countQuery = """
+            select count(distinct v.sucursal.id)
+            from Venta v
+            where v.fechaHora >= :desde
+              and v.fechaHora < :hasta
+              and v.estado = :estado
+            """)
+    Page<VentaReporte> buscarReportePorSucursal(@Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta, @Param("estado") Estado estado, Pageable pagina);
+
     @Query("""
             select d.id as detalleId, d.producto.id as productoId, d.cantidad as cantidadDetalle,
                    s.loteId as loteId, s.cantidad as cantidad
