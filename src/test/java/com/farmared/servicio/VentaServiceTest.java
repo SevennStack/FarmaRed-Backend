@@ -38,6 +38,7 @@ import com.farmared.dominio.excepcion.LotesVencidosException;
 import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.TurnoCerradoException;
 import com.farmared.dominio.excepcion.NoEncontradoException;
+import com.farmared.dominio.excepcion.TarjetaAfiliacionNoRegistradaException;
 import com.farmared.dominio.modelo.Lote;
 import com.farmared.dominio.modelo.Anulacion;
 import com.farmared.dominio.modelo.Producto;
@@ -368,7 +369,24 @@ class VentaServiceTest {
     }
 
     @Test
-    void afiliadoConTarjetaNueva_laCreaActivaYLaAsociaALaVenta() {
+    void tarjetaNuevaSinConsentimiento_pideConfirmacionSinGuardarVentaNiConsultarExistencias() {
+        cajaAbierta();
+        when(tarjetas.findByNumeroTarjeta("TARJETA-NUEVA")).thenReturn(Optional.empty());
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, " TARJETA-NUEVA ");
+
+        var error = assertThrows(TarjetaAfiliacionNoRegistradaException.class,
+                () -> servicio().confirmar(CAJERO, solicitud));
+
+        assertEquals("TARJETA_NO_REGISTRADA", error.getCodigo());
+        verify(tarjetas, never()).save(any());
+        verify(lotes, never()).buscarParaVenta(3L, 15L, HOY);
+        verify(ventas, never()).save(any());
+        verifyNoInteractions(productos, recetas);
+    }
+
+    @Test
+    void afiliadoConfirmaTarjetaNueva_laCreaActivaYLaAsociaALaVenta() {
         Sucursal sucursal = cajaAbierta();
         Producto producto = productoDisponible(false);
         Lote lote = lote(producto, sucursal, 5, HOY);
@@ -377,7 +395,8 @@ class VentaServiceTest {
         when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of(lote));
         when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
         var solicitud = new ConfirmacionVenta(
-                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, " TARJETA-NUEVA ");
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null,
+                true, " TARJETA-NUEVA ", true);
 
         servicio().confirmar(CAJERO, solicitud);
 
@@ -441,7 +460,8 @@ class VentaServiceTest {
         when(tarjetas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
         when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
         var solicitud = new ConfirmacionVenta(
-                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, "TARJETA-02");
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null,
+                true, "TARJETA-02", true);
 
         var registrada = servicio().confirmar(CAJERO, solicitud);
 
