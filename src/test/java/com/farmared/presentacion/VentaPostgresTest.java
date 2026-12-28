@@ -547,11 +547,12 @@ class VentaPostgresTest {
     }
 
     @Test
-    void afiliacionAplicaDescuentoGuardaTarjetaYDescuentaExistencia() throws Exception {
+    void afiliacionCreaTarjetaActivaYLaReutilizaEnVentasSiguientes() throws Exception {
         long producto = producto(false);
         long lote = lote(producto, 1, 20, HOY);
+        String numeroTarjeta = "TARJETA-" + sufijo();
         String solicitud = "{\"lineas\":[" + linea(producto, 10)
-                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\" TARJETA-01 \"}";
+                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\" " + numeroTarjeta + " \"}";
 
         var respuesta = enviar("/ventas", solicitud, token);
 
@@ -560,10 +561,57 @@ class VentaPostgresTest {
         assertEquals(200.00, ((Number) JsonPath.read(respuesta.body(), "$.subtotal")).doubleValue());
         assertEquals(20.00, ((Number) JsonPath.read(respuesta.body(), "$.descuento")).doubleValue());
         assertEquals(180.00, ((Number) JsonPath.read(respuesta.body(), "$.total")).doubleValue());
-        assertEquals("TARJETA-01", sql.queryForObject(
-                "select numero_tarjeta from venta where id = ?", String.class, venta));
+        Long tarjeta = sql.queryForObject("select tarjeta_afiliacion_id from venta where id = ?", Long.class, venta);
+        assertEquals(numeroTarjeta, sql.queryForObject(
+                "select numero_tarjeta from tarjeta_afiliacion where id = ?", String.class, tarjeta));
+        assertEquals(true, sql.queryForObject(
+                "select activa from tarjeta_afiliacion where id = ?", Boolean.class, tarjeta));
         assertEquals(20.00, sql.queryForObject("select descuento from venta where id = ?", Double.class, venta));
         assertEquals(10, cantidad(lote));
+
+        var segundaVenta = enviar("/ventas", solicitud, token);
+
+        assertEquals(201, segundaVenta.statusCode(), segundaVenta.body());
+        long ventaPosterior = ((Number) JsonPath.read(segundaVenta.body(), "$.id")).longValue();
+        assertEquals(tarjeta, sql.queryForObject(
+                "select tarjeta_afiliacion_id from venta where id = ?", Long.class, ventaPosterior));
+        assertEquals(1, sql.queryForObject(
+                "select count(*) from tarjeta_afiliacion where numero_tarjeta = ?", Integer.class, numeroTarjeta));
+        assertEquals(0, cantidad(lote));
+    }
+
+    @Test
+    void afiliacionConTarjetaInactiva_seRechazaSinGuardarVentaNiDescontar() throws Exception {
+        long producto = producto(false);
+        long lote = lote(producto, 1, 5, HOY);
+        String numeroTarjeta = "TARJETA-INACTIVA-" + sufijo();
+        sql.update("insert into tarjeta_afiliacion (numero_tarjeta, activa) values (?, false)", numeroTarjeta);
+
+        var respuesta = enviar("/ventas", "{\"lineas\":[" + linea(producto, 1)
+                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\"" + numeroTarjeta + "\"}", token);
+
+        assertEquals(400, respuesta.statusCode(), respuesta.body());
+        assertEquals("La tarjeta de afiliación está inactiva.",
+                JsonPath.read(respuesta.body(), "$.campos.numeroTarjeta"));
+        assertEquals(5, cantidad(lote));
+        assertEquals(0, ventas(cajero));
+    }
+
+    @Test
+    void compraRechazadaNoDejaUnaTarjetaNuevaSinVenta() throws Exception {
+        long producto = producto(false);
+        long lote = lote(producto, 1, 1, HOY);
+        String numeroTarjeta = "TARJETA-SIN-VENTA-" + sufijo();
+
+        var respuesta = enviar("/ventas", "{\"lineas\":[" + linea(producto, 2)
+                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\"" + numeroTarjeta + "\"}", token);
+
+        assertEquals(409, respuesta.statusCode(), respuesta.body());
+        assertEquals("EXISTENCIA_INSUFICIENTE", JsonPath.read(respuesta.body(), "$.codigo"));
+        assertEquals(1, cantidad(lote));
+        assertEquals(0, ventas(cajero));
+        assertEquals(0, sql.queryForObject(
+                "select count(*) from tarjeta_afiliacion where numero_tarjeta = ?", Integer.class, numeroTarjeta));
     }
 
     @Test

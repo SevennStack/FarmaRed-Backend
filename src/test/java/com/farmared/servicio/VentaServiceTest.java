@@ -2,6 +2,7 @@ package com.farmared.servicio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -43,6 +44,7 @@ import com.farmared.dominio.modelo.Producto;
 import com.farmared.dominio.modelo.Receta;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Sucursal;
+import com.farmared.dominio.modelo.TarjetaAfiliacion;
 import com.farmared.dominio.modelo.Usuario;
 import com.farmared.dominio.modelo.Venta;
 import com.farmared.repositorio.VentaRepository.SalidaOriginal;
@@ -51,6 +53,7 @@ import com.farmared.repositorio.AnulacionRepository;
 import com.farmared.repositorio.LoteRepository.ExistenciaParaVenta;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.RecetaRepository;
+import com.farmared.repositorio.TarjetaAfiliacionRepository;
 import com.farmared.repositorio.UsuarioRepository;
 import com.farmared.repositorio.VentaRepository;
 import com.farmared.servicio.dto.ConfirmacionVenta;
@@ -80,6 +83,8 @@ class VentaServiceTest {
     @Mock
     private RecetaRepository recetas;
     @Mock
+    private TarjetaAfiliacionRepository tarjetas;
+    @Mock
     private AnulacionRepository anulaciones;
 
     @Test
@@ -94,7 +99,7 @@ class VentaServiceTest {
         Lote loteB = loteConId(producto, sucursal, 10, 102L);
         Venta venta = new Venta(cajero, LocalDateTime.of(2026, 12, 25, 10, 0));
         venta.agregar(producto, 8, List.of(loteA, loteB));
-        venta.aplicarDescuentoAfiliacion("AF-01");
+        venta.aplicarDescuentoAfiliacion(new TarjetaAfiliacion("AF-01"));
         ReflectionTestUtils.setField(venta, "id", 88L);
         ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 77L);
         when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
@@ -330,10 +335,12 @@ class VentaServiceTest {
     }
 
     @Test
-    void afiliadoConTarjeta_aplicaDiezPorCientoGuardaTarjetaYRechazaAcumularOtroDescuento() {
+    void afiliadoConTarjetaExistente_aplicaDescuentoYAsociaTarjetaSinDuplicarla() {
         Sucursal sucursal = cajaAbierta();
         Producto producto = productoDisponible(false);
         Lote lote = lote(producto, sucursal, 20, HOY);
+        TarjetaAfiliacion tarjeta = new TarjetaAfiliacion("TARJETA-01");
+        when(tarjetas.findByNumeroTarjeta("TARJETA-01")).thenReturn(Optional.of(tarjeta));
         when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of(lote));
         when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
         var solicitud = new ConfirmacionVenta(
@@ -347,15 +354,56 @@ class VentaServiceTest {
         assertEquals(new BigDecimal("200.00"), registrada.subtotal());
         assertEquals(new BigDecimal("20.00"), registrada.descuento());
         assertEquals(new BigDecimal("180.00"), registrada.total());
-        assertEquals("TARJETA-01", venta.getNumeroTarjeta());
+        assertEquals("TARJETA-01", venta.getTarjetaAfiliacion().getNumeroTarjeta());
+        assertEquals(tarjeta, venta.getTarjetaAfiliacion());
         assertEquals(new BigDecimal("20.00"), venta.getDescuento());
         assertEquals(new BigDecimal("180.00"), venta.getTotal());
+        verify(tarjetas, never()).save(any());
 
         var error = assertThrows(DatoInvalidoException.class,
-                () -> venta.aplicarDescuentoAfiliacion("OTRA-TARJETA"));
+                () -> venta.aplicarDescuentoAfiliacion(new TarjetaAfiliacion("OTRA-TARJETA")));
         assertEquals("Los descuentos no se acumulan.", error.getMessage());
         assertEquals(new BigDecimal("20.00"), venta.getDescuento());
         assertEquals(new BigDecimal("180.00"), venta.getTotal());
+    }
+
+    @Test
+    void afiliadoConTarjetaNueva_laCreaActivaYLaAsociaALaVenta() {
+        Sucursal sucursal = cajaAbierta();
+        Producto producto = productoDisponible(false);
+        Lote lote = lote(producto, sucursal, 5, HOY);
+        when(tarjetas.findByNumeroTarjeta("TARJETA-NUEVA")).thenReturn(Optional.empty());
+        when(tarjetas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
+        when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of(lote));
+        when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, " TARJETA-NUEVA ");
+
+        servicio().confirmar(CAJERO, solicitud);
+
+        ArgumentCaptor<TarjetaAfiliacion> capturada = ArgumentCaptor.forClass(TarjetaAfiliacion.class);
+        verify(tarjetas).save(capturada.capture());
+        assertEquals("TARJETA-NUEVA", capturada.getValue().getNumeroTarjeta());
+        assertTrue(capturada.getValue().isActiva());
+        ArgumentCaptor<Venta> venta = ArgumentCaptor.forClass(Venta.class);
+        verify(ventas).save(venta.capture());
+        assertEquals(capturada.getValue(), venta.getValue().getTarjetaAfiliacion());
+    }
+
+    @Test
+    void afiliadoConTarjetaInactiva_rechazaLaVentaAntesDeConsultarExistencias() {
+        cajaAbierta();
+        TarjetaAfiliacion tarjeta = new TarjetaAfiliacion("TARJETA-INACTIVA");
+        tarjeta.desactivar();
+        when(tarjetas.findByNumeroTarjeta("TARJETA-INACTIVA")).thenReturn(Optional.of(tarjeta));
+        var solicitud = new ConfirmacionVenta(
+                List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, "TARJETA-INACTIVA");
+
+        var error = assertThrows(DatoInvalidoException.class, () -> servicio().confirmar(CAJERO, solicitud));
+
+        assertEquals("La tarjeta de afiliación está inactiva.", error.getMessage());
+        verifyNoInteractions(lotes, productos, recetas);
+        verify(ventas, never()).save(any());
     }
 
     @Test
@@ -367,7 +415,7 @@ class VentaServiceTest {
 
         assertEquals("numeroTarjeta", error.getCampo());
         assertEquals("Escribe el número de tarjeta.", error.getMessage());
-        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas, tarjetas);
     }
 
     @Test
@@ -379,7 +427,7 @@ class VentaServiceTest {
 
         assertEquals("numeroTarjeta", error.getCampo());
         assertEquals("Marca la afiliación para usar el número de tarjeta.", error.getMessage());
-        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas, tarjetas);
     }
 
     @Test
@@ -389,6 +437,8 @@ class VentaServiceTest {
         ReflectionTestUtils.setField(producto, "precio", new BigDecimal("0.05"));
         Lote lote = lote(producto, sucursal, 1, HOY);
         when(lotes.buscarParaVenta(3L, 15L, HOY)).thenReturn(List.of(lote));
+        when(tarjetas.findByNumeroTarjeta("TARJETA-02")).thenReturn(Optional.empty());
+        when(tarjetas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
         when(ventas.save(any())).thenAnswer(llamada -> llamada.getArgument(0));
         var solicitud = new ConfirmacionVenta(
                 List.of(new ConfirmacionVenta.Linea(15L, BigDecimal.ONE)), null, null, true, "TARJETA-02");
@@ -480,7 +530,7 @@ class VentaServiceTest {
     void carritoVacio_rechazaLaVentaAntesDeConsultar() {
         assertThrows(DatoInvalidoException.class,
                 () -> servicio().confirmar(CAJERO, new ConfirmacionVenta(List.of(), null, null)));
-        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas, tarjetas);
     }
 
     @Test
@@ -488,7 +538,7 @@ class VentaServiceTest {
         var linea = solicitud(2).lineas().get(0);
         assertThrows(DatoInvalidoException.class,
                 () -> servicio().confirmar(CAJERO, new ConfirmacionVenta(List.of(linea, linea), null, null)));
-        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas);
+        verifyNoInteractions(lotes, productos, usuarios, ventas, recetas, tarjetas);
     }
 
     @Test
@@ -519,7 +569,7 @@ class VentaServiceTest {
     }
 
     private VentaService servicio() {
-        return new VentaService(lotes, productos, usuarios, ventas, recetas, anulaciones,
+        return new VentaService(lotes, productos, usuarios, ventas, recetas, tarjetas, anulaciones,
                 new PermisoService(), RELOJ);
     }
 
