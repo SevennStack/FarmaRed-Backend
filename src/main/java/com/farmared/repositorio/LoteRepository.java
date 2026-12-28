@@ -89,6 +89,20 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
             order by l.fechaVencimiento, p.nombre, l.numero""")
     List<Lote> buscarAlertas(@Param("sucursalId") Long sucursalId, @Param("limite") LocalDate limite);
 
+    /** Lotes con existencia que vencen entre las dos fechas, de una sucursal o de todas. El id evita empates al paginar. */
+    @Query(value = """
+            select l from Lote l join fetch l.producto p join fetch l.sucursal s
+            where l.cantidad > 0 and l.fechaVencimiento between :desde and :hasta
+                and (:sucursalId is null or s.id = :sucursalId)
+            order by l.fechaVencimiento, s.nombre, p.nombre, l.numero, l.id
+            """, countQuery = """
+            select count(l) from Lote l
+            where l.cantidad > 0 and l.fechaVencimiento between :desde and :hasta
+                and (:sucursalId is null or l.sucursal.id = :sucursalId)
+            """)
+    Page<Lote> buscarPorVencer(@Param("sucursalId") Long sucursalId, @Param("desde") LocalDate desde,
+            @Param("hasta") LocalDate hasta, Pageable pagina);
+
     @Query("""
             select p.id as id, p.codigo as codigo, p.nombre as nombre, p.presentacion as presentacion,
                 p.precio as precio, p.requiereReceta as requiereReceta, sum(l.cantidad) as existencia

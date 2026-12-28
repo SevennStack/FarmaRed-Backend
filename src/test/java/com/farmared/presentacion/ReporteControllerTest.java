@@ -4,6 +4,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,11 +17,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 
+import com.farmared.dominio.modelo.EstadoAlerta;
 import com.farmared.dominio.modelo.EstadoTraslado;
 import com.farmared.dominio.modelo.Rol;
+import com.farmared.servicio.LoteService;
 import com.farmared.servicio.TrasladoService;
 import com.farmared.servicio.dto.DatosCambioEstadoTraslado;
+import com.farmared.servicio.dto.DatosReporteLote;
 import com.farmared.servicio.dto.DatosReporteTraslado;
 import com.farmared.servicio.dto.Pagina;
 
@@ -29,6 +34,8 @@ class ReporteControllerTest extends PruebaDeControlador {
 
     @MockitoBean
     private TrasladoService traslados;
+    @MockitoBean
+    private LoteService lotes;
 
     @Test
     void administradorConsultaReporteDeTrasladosConFiltros() throws Exception {
@@ -106,5 +113,59 @@ class ReporteControllerTest extends PruebaDeControlador {
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(traslados);
+    }
+
+    // HU-29 C1
+    @Test
+    void administradorConsultaLosLotesPorVencerConFiltros() throws Exception {
+        // Dado un administrador general y un lote vencido y otro por vencer en el Norte
+        conSesion(Rol.ADMINISTRADOR_GENERAL);
+        when(lotes.consultarPorVencer(2L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31), 1, 2))
+                .thenReturn(new Pagina<>(List.of(
+                        new DatosReporteLote(9L, 2L, "Norte", 10L, "Vitamina C", "VIT-01", 25,
+                                LocalDate.of(2026, 1, 9), EstadoAlerta.VENCIDO),
+                        new DatosReporteLote(3L, 2L, "Norte", 1L, "Amoxicilina", "AMO-01", 18,
+                                LocalDate.of(2026, 2, 9), EstadoAlerta.POR_VENCER)), 4, 2, 1, 2));
+
+        // Cuando genera el reporte con sucursal, fechas y página, entonces recibe los lotes en el mismo orden
+        mockMvc.perform(get("/reportes/lotes-por-vencer?sucursalId=2&fechaDesde=2026-01-01&fechaHasta=2026-03-31"
+                + "&pagina=1&tamanio=2").header("Authorization", TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"contenido": [
+                          {"id": 9, "sucursalId": 2, "sucursal": "Norte", "productoId": 10, "producto": "Vitamina C",
+                           "numero": "VIT-01", "cantidad": 25, "fechaVencimiento": "2026-01-09", "estado": "VENCIDO"},
+                          {"id": 3, "sucursalId": 2, "sucursal": "Norte", "productoId": 1, "producto": "Amoxicilina",
+                           "numero": "AMO-01", "cantidad": 18, "fechaVencimiento": "2026-02-09",
+                           "estado": "POR_VENCER"}],
+                         "totalElementos": 4, "totalPaginas": 2, "pagina": 1, "tamanio": 2}""",
+                        JsonCompareMode.STRICT));
+    }
+
+    // HU-29 C2
+    @Test
+    void reporteSinLotesPorVencer_respondeUnaPaginaVacia() throws Exception {
+        // Dado que ningún lote vence en los próximos 30 días
+        conSesion(Rol.ADMINISTRADOR_GENERAL);
+        when(lotes.consultarPorVencer(null, null, null, 0, 10)).thenReturn(new Pagina<>(List.of(), 0, 0, 0, 10));
+
+        // Cuando genera el reporte sin filtros, entonces recibe una página vacía
+        mockMvc.perform(get("/reportes/lotes-por-vencer").header("Authorization", TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contenido").isEmpty())
+                .andExpect(jsonPath("$.totalElementos").value(0));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Rol.class, names = "ADMINISTRADOR_GENERAL", mode = EnumSource.Mode.EXCLUDE)
+    void otroRol_noPuedeConsultarLosLotesPorVencer(Rol rol) throws Exception {
+        // Dado un usuario que no es administrador general
+        conSesion(rol);
+
+        // Cuando consulta el reporte, entonces recibe 403 y no se consulta la información
+        mockMvc.perform(get("/reportes/lotes-por-vencer").header("Authorization", TOKEN))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(lotes);
     }
 }
