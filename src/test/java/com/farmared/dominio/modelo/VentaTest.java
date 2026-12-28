@@ -26,7 +26,7 @@ class VentaTest {
         ReflectionTestUtils.setField(lote, "id", 40L);
         Venta venta = new Venta(cajero, LocalDateTime.now());
         venta.agregar(producto, 5, List.of(lote));
-        venta.aplicarDescuentoAfiliacion("AF-1");
+        venta.aplicarDescuentoAfiliacion(new TarjetaAfiliacion("AF-1"));
         BigDecimal subtotal = venta.getSubtotal();
         BigDecimal descuento = venta.getDescuento();
         BigDecimal total = venta.getTotal();

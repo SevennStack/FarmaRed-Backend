@@ -72,17 +72,21 @@ INSERT INTO lote (id, numero, cantidad, costo, fecha_vencimiento, producto_id, s
     (19, 'OME-02', 4, 26.00, CURRENT_DATE - 2, 7, 4, 1),
     (20, 'JAR-01', 5, 19.00, CURRENT_DATE + 60, 12, 1, 3);
 
+INSERT INTO tarjeta_afiliacion (id, activa, numero_tarjeta) VALUES
+    (1, TRUE, 'AF-0001'),
+    (2, TRUE, 'AF-0002');
+
 -- Las ventas son de días anteriores. La 5 está anulada
-INSERT INTO venta (id, fecha_hora, subtotal, descuento, total, numero_tarjeta, estado, cajero_id, sucursal_id) VALUES
+INSERT INTO venta (id, fecha_hora, subtotal, descuento, total, tarjeta_afiliacion_id, estado, cajero_id, sucursal_id) VALUES
     (1, CURRENT_DATE - 20 + TIME '10:15', 56.00, 0.00, 56.00, NULL, 'REGISTRADA', 2, 1),
     (2, CURRENT_DATE - 3 + TIME '09:20', 120.00, 0.00, 120.00, NULL, 'REGISTRADA', 2, 1),
-    (3, CURRENT_DATE - 3 + TIME '11:05', 96.00, 9.60, 86.40, 'AF-0001', 'REGISTRADA', 2, 1),
-    (4, CURRENT_DATE - 3 + TIME '15:40', 200.00, 20.00, 180.00, 'AF-0002', 'REGISTRADA', 2, 1),
+    (3, CURRENT_DATE - 3 + TIME '11:05', 96.00, 9.60, 86.40, 1, 'REGISTRADA', 2, 1),
+    (4, CURRENT_DATE - 3 + TIME '15:40', 200.00, 20.00, 180.00, 2, 'REGISTRADA', 2, 1),
     (5, CURRENT_DATE - 3 + TIME '16:10', 22.50, 0.00, 22.50, NULL, 'ANULADA', 2, 1),
     (6, CURRENT_DATE - 2 + TIME '10:30', 135.00, 0.00, 135.00, NULL, 'REGISTRADA', 5, 2),
     (7, CURRENT_DATE - 2 + TIME '14:00', 72.00, 0.00, 72.00, NULL, 'REGISTRADA', 5, 2),
     (8, CURRENT_DATE - 1 + TIME '12:25', 95.00, 0.00, 95.00, NULL, 'REGISTRADA', 8, 3),
-    (9, CURRENT_DATE - 1 + TIME '17:45', 120.00, 12.00, 108.00, 'AF-0001', 'REGISTRADA', 11, 4);
+    (9, CURRENT_DATE - 1 + TIME '17:45', 120.00, 12.00, 108.00, 1, 'REGISTRADA', 11, 4);
 
 INSERT INTO receta (venta_id, numero_colegiado, nombre_paciente) VALUES
     (3, '12345', 'Paciente Ejemplo Uno'),
@@ -156,6 +160,7 @@ SELECT setval(pg_get_serial_sequence('proveedor', 'id'), (SELECT MAX(id) FROM pr
 SELECT setval(pg_get_serial_sequence('producto', 'id'), (SELECT MAX(id) FROM producto));
 SELECT setval(pg_get_serial_sequence('usuario', 'id'), (SELECT MAX(id) FROM usuario));
 SELECT setval(pg_get_serial_sequence('lote', 'id'), (SELECT MAX(id) FROM lote));
+SELECT setval(pg_get_serial_sequence('tarjeta_afiliacion', 'id'), (SELECT MAX(id) FROM tarjeta_afiliacion));
 SELECT setval(pg_get_serial_sequence('venta', 'id'), (SELECT MAX(id) FROM venta));
 SELECT setval(pg_get_serial_sequence('detalle_venta', 'id'), (SELECT MAX(id) FROM detalle_venta));
 SELECT setval(pg_get_serial_sequence('traslado', 'id'), (SELECT MAX(id) FROM traslado));

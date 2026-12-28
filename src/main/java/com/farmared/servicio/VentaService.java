@@ -24,6 +24,7 @@ import com.farmared.dominio.modelo.Lote;
 import com.farmared.dominio.modelo.Producto;
 import com.farmared.dominio.modelo.Receta;
 import com.farmared.dominio.modelo.Rol;
+import com.farmared.dominio.modelo.TarjetaAfiliacion;
 import com.farmared.dominio.modelo.Usuario;
 import com.farmared.dominio.modelo.Venta;
 import com.farmared.dominio.modelo.Venta.Estado;
@@ -31,6 +32,7 @@ import com.farmared.repositorio.AnulacionRepository;
 import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.ProductoRepository;
 import com.farmared.repositorio.RecetaRepository;
+import com.farmared.repositorio.TarjetaAfiliacionRepository;
 import com.farmared.repositorio.UsuarioRepository;
 import com.farmared.repositorio.VentaRepository;
 import com.farmared.servicio.dto.AnulacionRegistrada;
@@ -50,18 +52,20 @@ public class VentaService {
     private final UsuarioRepository usuarios;
     private final VentaRepository ventas;
     private final RecetaRepository recetas;
+    private final TarjetaAfiliacionRepository tarjetas;
     private final AnulacionRepository anulaciones;
     private final PermisoService permisos;
     private final Clock reloj;
 
     public VentaService(LoteRepository lotes, ProductoRepository productos, UsuarioRepository usuarios,
-            VentaRepository ventas, RecetaRepository recetas, AnulacionRepository anulaciones,
-            PermisoService permisos, Clock reloj) {
+            VentaRepository ventas, RecetaRepository recetas, TarjetaAfiliacionRepository tarjetas,
+            AnulacionRepository anulaciones, PermisoService permisos, Clock reloj) {
         this.lotes = lotes;
         this.productos = productos;
         this.usuarios = usuarios;
         this.ventas = ventas;
         this.recetas = recetas;
+        this.tarjetas = tarjetas;
         this.anulaciones = anulaciones;
         this.permisos = permisos;
         this.reloj = reloj;
@@ -101,6 +105,8 @@ public class VentaService {
         if (ventas.turnoCerrado(cajero.getId(), hoy)) {
             throw new TurnoCerradoException();
         }
+        TarjetaAfiliacion tarjeta = Boolean.TRUE.equals(solicitud.clienteAfiliado())
+                ? buscarOCrearTarjetaAfiliacion(solicitud.numeroTarjeta()) : null;
 
         Venta venta = new Venta(cajero, fechaHora);
         boolean requiereReceta = false;
@@ -122,8 +128,8 @@ public class VentaService {
             }
             venta.agregar(producto, linea.getValue(), lotesVendibles);
         }
-        if (Boolean.TRUE.equals(solicitud.clienteAfiliado())) {
-            venta.aplicarDescuentoAfiliacion(solicitud.numeroTarjeta());
+        if (tarjeta != null) {
+            venta.aplicarDescuentoAfiliacion(tarjeta);
         }
         Venta registrada = ventas.save(venta);
         if (requiereReceta) {
@@ -277,6 +283,19 @@ public class VentaService {
         if (!afiliado && tarjeta != null && !tarjeta.isBlank()) {
             throw new DatoInvalidoException("numeroTarjeta", "Marca la afiliación para usar el número de tarjeta.");
         }
+    }
+
+    /** Reutiliza una tarjeta activa o registra como activa una tarjeta nueva en esta transacción. */
+    private TarjetaAfiliacion buscarOCrearTarjetaAfiliacion(String numeroTarjeta) {
+        String numeroNormalizado = numeroTarjeta.strip();
+        return tarjetas.findByNumeroTarjeta(numeroNormalizado)
+                .map(tarjeta -> {
+                    if (!tarjeta.isActiva()) {
+                        throw new DatoInvalidoException("numeroTarjeta", "La tarjeta de afiliación está inactiva.");
+                    }
+                    return tarjeta;
+                })
+                .orElseGet(() -> tarjetas.save(new TarjetaAfiliacion(numeroNormalizado)));
     }
 
     /** Rechaza los datos ausentes antes de bloquear existencias o registrar la venta. */

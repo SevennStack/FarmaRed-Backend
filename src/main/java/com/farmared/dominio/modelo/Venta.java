@@ -15,6 +15,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OneToMany;
@@ -40,8 +41,9 @@ public class Venta {
     private BigDecimal subtotal = BigDecimal.ZERO;
     private BigDecimal descuento = BigDecimal.ZERO;
     private BigDecimal total = BigDecimal.ZERO;
-    @Column(name = "numero_tarjeta", length = 30)
-    private String numeroTarjeta;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tarjeta_afiliacion_id")
+    private TarjetaAfiliacion tarjetaAfiliacion;
     @Enumerated(EnumType.STRING)
     private Estado estado = Estado.REGISTRADA;
 
@@ -79,14 +81,14 @@ public class Venta {
     }
 
     /** Aplica una sola vez el descuento de afiliación sobre el subtotal de la venta. */
-    public void aplicarDescuentoAfiliacion(String tarjeta) {
-        if (numeroTarjeta != null || descuento.signum() > 0) {
+    public void aplicarDescuentoAfiliacion(TarjetaAfiliacion tarjeta) {
+        if (tarjetaAfiliacion != null || descuento.signum() > 0) {
             throw new DatoInvalidoException("descuento", "Los descuentos no se acumulan.");
         }
-        if (tarjeta == null || tarjeta.isBlank()) {
-            throw new DatoInvalidoException("numeroTarjeta", "Escribe el número de tarjeta.");
+        if (tarjeta == null || !tarjeta.isActiva()) {
+            throw new DatoInvalidoException("numeroTarjeta", "La tarjeta de afiliación no está activa.");
         }
-        numeroTarjeta = tarjeta.strip();
+        tarjetaAfiliacion = tarjeta;
         descuento = subtotal.multiply(DESCUENTO_AFILIACION).setScale(2, RoundingMode.HALF_UP);
         total = subtotal.subtract(descuento);
     }
@@ -115,8 +117,8 @@ public class Venta {
         return descuento;
     }
 
-    public String getNumeroTarjeta() {
-        return numeroTarjeta;
+    public TarjetaAfiliacion getTarjetaAfiliacion() {
+        return tarjetaAfiliacion;
     }
 
     public BigDecimal getTotal() {
