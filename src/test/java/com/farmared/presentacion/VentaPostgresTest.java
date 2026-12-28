@@ -205,7 +205,7 @@ class VentaPostgresTest {
         long lote = lote(producto, 1, 5, HOY);
         String ventaJson = "{\"lineas\":[" + linea(producto, 2)
                 + "],\"numeroColegiado\":\"12345\",\"nombrePaciente\":\"Paciente Prueba\","
-                + "\"clienteAfiliado\":true,\"numeroTarjeta\":\"AF-01\"}";
+                + "\"clienteAfiliado\":true,\"numeroTarjeta\":\"AF-01\",\"registrarTarjetaNueva\":true}";
         var registro = enviar("/ventas", ventaJson, token);
         long venta = ((Number) JsonPath.read(registro.body(), "$.id")).longValue();
         sql.update("update lote set fecha_vencimiento = ? where id = ?", HOY.minusDays(1), lote);
@@ -554,7 +554,19 @@ class VentaPostgresTest {
         String solicitud = "{\"lineas\":[" + linea(producto, 10)
                 + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\" " + numeroTarjeta + " \"}";
 
-        var respuesta = enviar("/ventas", solicitud, token);
+        var noRegistrada = enviar("/ventas", solicitud, token);
+
+        assertEquals(409, noRegistrada.statusCode(), noRegistrada.body());
+        assertEquals("TARJETA_NO_REGISTRADA", JsonPath.read(noRegistrada.body(), "$.codigo"));
+        assertEquals(20, cantidad(lote));
+        assertEquals(0, ventas(cajero));
+        assertEquals(0, sql.queryForObject(
+                "select count(*) from tarjeta_afiliacion where numero_tarjeta = ?", Integer.class, numeroTarjeta));
+
+        String solicitudConfirmada = "{\"lineas\":[" + linea(producto, 10)
+                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\" " + numeroTarjeta
+                + " \",\"registrarTarjetaNueva\":true}";
+        var respuesta = enviar("/ventas", solicitudConfirmada, token);
 
         assertEquals(201, respuesta.statusCode(), respuesta.body());
         long venta = ((Number) JsonPath.read(respuesta.body(), "$.id")).longValue();
@@ -604,7 +616,8 @@ class VentaPostgresTest {
         String numeroTarjeta = "TARJETA-SIN-VENTA-" + sufijo();
 
         var respuesta = enviar("/ventas", "{\"lineas\":[" + linea(producto, 2)
-                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\"" + numeroTarjeta + "\"}", token);
+                + "],\"clienteAfiliado\":true,\"numeroTarjeta\":\"" + numeroTarjeta
+                + "\",\"registrarTarjetaNueva\":true}", token);
 
         assertEquals(409, respuesta.statusCode(), respuesta.body());
         assertEquals("EXISTENCIA_INSUFICIENTE", JsonPath.read(respuesta.body(), "$.codigo"));

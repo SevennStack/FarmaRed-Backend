@@ -18,6 +18,7 @@ import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.LotesVencidosException;
 import com.farmared.dominio.excepcion.NoEncontradoException;
 import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
+import com.farmared.dominio.excepcion.TarjetaAfiliacionNoRegistradaException;
 import com.farmared.dominio.excepcion.TurnoCerradoException;
 import com.farmared.dominio.modelo.Anulacion;
 import com.farmared.dominio.modelo.Lote;
@@ -106,7 +107,9 @@ public class VentaService {
             throw new TurnoCerradoException();
         }
         TarjetaAfiliacion tarjeta = Boolean.TRUE.equals(solicitud.clienteAfiliado())
-                ? buscarOCrearTarjetaAfiliacion(solicitud.numeroTarjeta()) : null;
+                ? buscarOCrearTarjetaAfiliacion(solicitud.numeroTarjeta(),
+                        Boolean.TRUE.equals(solicitud.registrarTarjetaNueva()))
+                : null;
 
         Venta venta = new Venta(cajero, fechaHora);
         boolean requiereReceta = false;
@@ -283,10 +286,13 @@ public class VentaService {
         if (!afiliado && tarjeta != null && !tarjeta.isBlank()) {
             throw new DatoInvalidoException("numeroTarjeta", "Marca la afiliación para usar el número de tarjeta.");
         }
+        if (!afiliado && Boolean.TRUE.equals(solicitud.registrarTarjetaNueva())) {
+            throw new DatoInvalidoException("registrarTarjetaNueva", "Marca la afiliación para registrar una tarjeta.");
+        }
     }
 
-    /** Reutiliza una tarjeta activa o registra como activa una tarjeta nueva en esta transacción. */
-    private TarjetaAfiliacion buscarOCrearTarjetaAfiliacion(String numeroTarjeta) {
+    /** Reutiliza una tarjeta activa y exige confirmación antes de registrar una nueva. */
+    private TarjetaAfiliacion buscarOCrearTarjetaAfiliacion(String numeroTarjeta, boolean registrarTarjetaNueva) {
         String numeroNormalizado = numeroTarjeta.strip();
         return tarjetas.findByNumeroTarjeta(numeroNormalizado)
                 .map(tarjeta -> {
@@ -295,7 +301,12 @@ public class VentaService {
                     }
                     return tarjeta;
                 })
-                .orElseGet(() -> tarjetas.save(new TarjetaAfiliacion(numeroNormalizado)));
+                .orElseGet(() -> {
+                    if (!registrarTarjetaNueva) {
+                        throw new TarjetaAfiliacionNoRegistradaException();
+                    }
+                    return tarjetas.save(new TarjetaAfiliacion(numeroNormalizado));
+                });
     }
 
     /** Rechaza los datos ausentes antes de bloquear existencias o registrar la venta. */

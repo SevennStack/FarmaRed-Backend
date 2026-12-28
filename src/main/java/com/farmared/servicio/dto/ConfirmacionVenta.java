@@ -18,10 +18,20 @@ public record ConfirmacionVenta(
         @Size(max = 20, message = "El número de colegiado no puede superar 20 caracteres.") String numeroColegiado,
         @Size(max = 120, message = "El nombre del paciente no puede superar 120 caracteres.") String nombrePaciente,
         Boolean clienteAfiliado,
-        @Size(max = 30, message = "El número de tarjeta no puede superar 30 caracteres.") String numeroTarjeta) {
+        @Size(max = 30, message = "El número de tarjeta no puede superar 30 caracteres.") String numeroTarjeta,
+        Boolean registrarTarjetaNueva) {
+
+    public ConfirmacionVenta {
+        registrarTarjetaNueva = Boolean.TRUE.equals(registrarTarjetaNueva);
+    }
 
     public ConfirmacionVenta(List<Linea> lineas, String numeroColegiado, String nombrePaciente) {
-        this(lineas, numeroColegiado, nombrePaciente, false, null);
+        this(lineas, numeroColegiado, nombrePaciente, false, null, false);
+    }
+
+    public ConfirmacionVenta(List<Linea> lineas, String numeroColegiado, String nombrePaciente,
+            Boolean clienteAfiliado, String numeroTarjeta) {
+        this(lineas, numeroColegiado, nombrePaciente, clienteAfiliado, numeroTarjeta, false);
     }
 
     public record Linea(
