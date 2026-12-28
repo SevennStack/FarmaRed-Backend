@@ -22,7 +22,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -44,6 +47,8 @@ import com.farmared.repositorio.SucursalRepository;
 import com.farmared.servicio.dto.DatosAlertaLote;
 import com.farmared.servicio.dto.DatosExistencia;
 import com.farmared.servicio.dto.DatosLote;
+import com.farmared.servicio.dto.DatosReporteLote;
+import com.farmared.servicio.dto.Pagina;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
 
@@ -317,6 +322,75 @@ class LoteServiceTest {
                 () -> servicio.consultarAlertas(gerente(null)));
 
         assertEquals("sucursalId", error.getCampo());
+        verifyNoInteractions(lotes);
+    }
+
+    // HU-29 C1
+    @Test
+    void consultarPorVencer_sinFiltrosReuneTodasLasSucursalesDeLosProximos30Dias() {
+        // Dados un lote del Norte que vence hoy y otro del Centro que vence en 30 días
+        PageRequest pagina = PageRequest.of(0, 10);
+        Lote delNorte = Datos.conId(new Lote("L-200", 5, new BigDecimal("2.50"), HOY, producto,
+                Datos.sucursal(2, "Norte"), proveedor), 8);
+        when(lotes.buscarPorVencer(null, HOY, HOY.plusDays(30), pagina))
+                .thenReturn(new PageImpl<>(List.of(delNorte, lote(7, 20, HOY.plusDays(30))), pagina, 2));
+
+        // Cuando se genera el reporte sin filtros
+        Pagina<DatosReporteLote> reporte = servicio.consultarPorVencer(null, null, null, 0, 10);
+
+        // Entonces aparecen los de ambas sucursales, primero el que vence antes
+        assertEquals(new Pagina<>(List.of(
+                new DatosReporteLote(8L, 2L, "Norte", 3L, "Amoxicilina", "L-200", 5, HOY, EstadoAlerta.POR_VENCER),
+                new DatosReporteLote(7L, 1L, "Centro", 3L, "Amoxicilina", "L-100", 20, HOY.plusDays(30),
+                        EstadoAlerta.POR_VENCER)), 2, 1, 0, 10), reporte);
+    }
+
+    // HU-29 C2
+    @Test
+    void consultarPorVencer_sinLotesDevuelveElReporteVacio() {
+        // Dado que ningún lote vence en los próximos 30 días
+        PageRequest pagina = PageRequest.of(0, 10);
+        when(lotes.buscarPorVencer(null, HOY, HOY.plusDays(30), pagina))
+                .thenReturn(new PageImpl<>(List.of(), pagina, 0));
+
+        // Cuando se genera el reporte, entonces está vacío
+        assertEquals(new Pagina<>(List.of(), 0, 0, 0, 10), servicio.consultarPorVencer(null, null, null, 0, 10));
+    }
+
+    @Test
+    void consultarPorVencer_conFiltrosUsaLaSucursalYLasFechasYLimitaLaPagina() {
+        // Dado un lote del Centro que venció ayer
+        LocalDate desde = HOY.minusDays(5);
+        LocalDate hasta = HOY.plusDays(90);
+        PageRequest pagina = PageRequest.of(0, 50);
+        when(lotes.buscarPorVencer(1L, desde, hasta, pagina))
+                .thenReturn(new PageImpl<>(List.of(lote(7, 20, HOY.minusDays(1))), pagina, 1));
+
+        // Cuando se filtra por sucursal y fechas, con una página fuera de los límites
+        Pagina<DatosReporteLote> reporte = servicio.consultarPorVencer(1L, desde, hasta, -1, 500);
+
+        // Entonces el lote aparece como vencido
+        assertEquals(EstadoAlerta.VENCIDO, reporte.contenido().get(0).estado());
+        assertEquals(50, reporte.tamanio());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-01-10,,fechaHasta", ",2026-01-10,fechaDesde", "2026-01-11,2026-01-10,fechaDesde"})
+    void consultarPorVencer_conFechasIncompletasOInvertidasEsRechazado(LocalDate desde, LocalDate hasta,
+            String campo) {
+        // Dado un rango sin una de sus fechas o invertido, cuando se genera el reporte, entonces se rechaza sin buscar
+        DatoInvalidoException error = assertThrows(DatoInvalidoException.class,
+                () -> servicio.consultarPorVencer(null, desde, hasta, 0, 10));
+
+        assertEquals(campo, error.getCampo());
+        verifyNoInteractions(lotes);
+    }
+
+    @Test
+    void consultarPorVencer_deUnaSucursalInexistenteEsRechazado() {
+        // Dada una sucursal que no existe, cuando se genera el reporte, entonces se rechaza sin buscar
+        assertThrows(NoEncontradoException.class, () -> servicio.consultarPorVencer(99L, null, null, 0, 10));
+
         verifyNoInteractions(lotes);
     }
 

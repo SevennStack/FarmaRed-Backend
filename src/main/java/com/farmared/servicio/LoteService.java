@@ -24,6 +24,7 @@ import com.farmared.repositorio.SucursalRepository;
 import com.farmared.servicio.dto.DatosAlertaLote;
 import com.farmared.servicio.dto.DatosExistencia;
 import com.farmared.servicio.dto.DatosLote;
+import com.farmared.servicio.dto.DatosReporteLote;
 import com.farmared.servicio.dto.RegistroLote;
 import com.farmared.servicio.dto.UsuarioActual;
 import com.farmared.servicio.dto.Pagina;
@@ -127,6 +128,34 @@ public class LoteService {
                                         List.of()),
                                 hoy)))
                 .toList();
+    }
+
+    /**
+     * Lotes con existencia de una o de todas las sucursales, primero el que vence antes. Sin fechas, los que vencen en
+     * los próximos 30 días (RN-16).
+     */
+    @Transactional(readOnly = true)
+    public Pagina<DatosReporteLote> consultarPorVencer(Long sucursalId, LocalDate desde, LocalDate hasta, int pagina,
+            int tamanio) {
+        if ((desde == null) != (hasta == null)) {
+            throw new DatoInvalidoException(desde == null ? "fechaDesde" : "fechaHasta",
+                    "Selecciona la fecha inicial y la fecha final.");
+        }
+        if (desde != null && desde.isAfter(hasta)) {
+            throw new DatoInvalidoException("fechaDesde", "La fecha inicial no puede ser posterior a la fecha final.");
+        }
+        if (sucursalId != null) {
+            buscarSucursal(sucursalId);
+        }
+        LocalDate hoy = LocalDate.now(reloj);
+        LocalDate inicio = desde == null ? hoy : desde;
+        LocalDate fin = hasta == null ? hoy.plusDays(Lote.DIAS_DE_ALERTA) : hasta;
+        int paginaSegura = Math.max(pagina, 0);
+        int tamanioSeguro = Math.min(Math.max(tamanio, 1), 50);
+        var resultado = lotes.buscarPorVencer(sucursalId, inicio, fin, PageRequest.of(paginaSegura, tamanioSeguro))
+                .map(lote -> new DatosReporteLote(lote, hoy));
+        return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
+                resultado.getNumber(), resultado.getSize());
     }
 
     private Sucursal buscarSucursal(Long id) {
