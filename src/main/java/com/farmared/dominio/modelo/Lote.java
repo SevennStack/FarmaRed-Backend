@@ -89,6 +89,27 @@ public class Lote {
         cantidad += unidades;
     }
 
+    /** Lote que recibe otra sucursal: conserva número, costo, vencimiento y proveedor (SUP-11). */
+    public Lote trasladarA(Sucursal destino, int unidades) {
+        return new Lote(numero, unidades, costo, fechaVencimiento, producto, destino, proveedor);
+    }
+
+    /** Suma las unidades de un traslado al lote que la sucursal ya tenía. */
+    public void recibir(int unidades) {
+        if (unidades <= 0 || unidades > Integer.MAX_VALUE - cantidad) {
+            throw new DatoInvalidoException("cantidad",
+                    "La entrada debe ser positiva y no superar el máximo permitido para el lote.");
+        }
+        cantidad += unidades;
+    }
+
+    /** Dos lotes con el mismo número solo se juntan si también coincide lo demás. */
+    public boolean tieneLosMismosDatos(Lote otro) {
+        return numero.equalsIgnoreCase(otro.getNumero()) && costo.compareTo(otro.getCosto()) == 0
+                && fechaVencimiento.equals(otro.getFechaVencimiento())
+                && proveedor.getId().equals(otro.getProveedor().getId());
+    }
+
     public Long getId() {
         return id;
     }

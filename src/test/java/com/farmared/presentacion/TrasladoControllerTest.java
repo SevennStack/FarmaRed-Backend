@@ -214,6 +214,36 @@ class TrasladoControllerTest extends PruebaDeControlador {
                 .andExpect(jsonPath("$.codigo").value("ESTADO_TRASLADO_INVALIDO"));
     }
 
+    // HU-25
+    @Test
+    void bodeguero_consultaYRecibe() throws Exception {
+        // Dado un bodeguero con sesión
+        UsuarioActual bodeguero = conSesion(Rol.BODEGUERO);
+
+        // Cuando consulta los traslados que llegan y confirma uno
+        mockMvc.perform(get("/traslados/recepciones").header("Authorization", TOKEN)).andExpect(status().isOk());
+        mockMvc.perform(patch("/traslados/7/recepcion").header("Authorization", TOKEN)).andExpect(status().isOk());
+
+        // Entonces las operaciones llegan al servicio con su usuario
+        verify(traslados).consultarRecepciones(bodeguero, 0, 10);
+        verify(traslados).recibir(7L, bodeguero);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Rol.class, names = "BODEGUERO", mode = EnumSource.Mode.EXCLUDE)
+    void otroRol_noPuedeConsultarRecepcionesNiRecibir(Rol rol) throws Exception {
+        // Dado un usuario que no es bodeguero
+        conSesion(rol);
+
+        // Cuando consulta o recibe, entonces responde 403 y no cambia nada
+        mockMvc.perform(get("/traslados/recepciones").header("Authorization", TOKEN))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/traslados/7/recepcion").header("Authorization", TOKEN))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(traslados);
+    }
+
     private ResultActions aprobar() throws Exception {
         return mockMvc.perform(patch("/traslados/7/aprobacion").header("Authorization", TOKEN));
     }

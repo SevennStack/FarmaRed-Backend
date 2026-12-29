@@ -5,21 +5,26 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.farmared.dominio.excepcion.DatoDuplicadoException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.ExistenciaInsuficienteException;
 import com.farmared.dominio.excepcion.NoEncontradoException;
 import com.farmared.dominio.modelo.CambioEstadoTraslado;
 import com.farmared.dominio.modelo.EstadoTraslado;
+import com.farmared.dominio.modelo.Lote;
 import com.farmared.dominio.modelo.Producto;
 import com.farmared.dominio.modelo.Sucursal;
 import com.farmared.dominio.modelo.Traslado;
+import com.farmared.dominio.modelo.Traslado.LoteMovido;
 import com.farmared.repositorio.CambioEstadoTrasladoRepository;
 import com.farmared.repositorio.LoteRepository;
 import com.farmared.repositorio.ProductoRepository;
@@ -140,6 +145,19 @@ public class TrasladoService {
                 resultado.getNumber(), resultado.getSize());
     }
 
+    /** Traslados enviados hacia la sucursal del bodeguero, primero el más antiguo. */
+    @Transactional(readOnly = true)
+    public Pagina<DatosTraslado> consultarRecepciones(UsuarioActual usuario, int pagina, int tamanio) {
+        Sucursal destino = buscarSucursal(usuario.sucursalId());
+        permisos.exigirSucursal(usuario, destino);
+        int paginaSegura = Math.max(pagina, 0);
+        int tamanioSeguro = Math.min(Math.max(tamanio, 1), 50);
+        var resultado = traslados.findByDestinoIdAndEstado(destino.getId(), EstadoTraslado.ENVIADO,
+                PageRequest.of(paginaSegura, tamanioSeguro, Sort.by("id"))).map(DatosTraslado::new);
+        return new Pagina<>(resultado.getContent(), resultado.getTotalElements(), resultado.getTotalPages(),
+                resultado.getNumber(), resultado.getSize());
+    }
+
     private static DatosReporteTraslado crearDatosReporte(TrasladoReporte traslado) {
         return new DatosReporteTraslado(traslado.id(), traslado.productoId(), traslado.producto(), traslado.origenId(),
                 traslado.origen(), traslado.destinoId(), traslado.destino(), traslado.cantidad(), traslado.estado(),
@@ -184,10 +202,74 @@ public class TrasladoService {
         return new DatosTraslado(traslado);
     }
 
+    /** Descuenta en el origen y suma en el destino en la misma transacción (RN-18, SUP-10). */
+    @Transactional
+    public DatosTraslado recibir(Long id, UsuarioActual usuario) {
+        Traslado traslado = buscarParaCambiarEstado(id);
+        permisos.exigirSucursal(usuario, traslado.getDestino());
+        traslado.exigirEnviado();
+        traslado.recibir(moverExistencias(traslado));
+        registrarCambio(traslado, usuario);
+        return new DatosTraslado(traslado);
+    }
+
+    /** Toma primero los lotes vigentes que vencen antes (SUP-11). La existencia se mide ya bloqueada. */
+    private Set<LoteMovido> moverExistencias(Traslado traslado) {
+        Producto producto = traslado.getProducto();
+        Sucursal origen = traslado.getOrigen();
+        LocalDate hoy = LocalDate.now(reloj);
+        List<Lote> bloqueados = lotes.buscarParaTrasladar(producto.getId(), origen.getId(),
+                traslado.getDestino().getId());
+        List<Lote> disponibles = bloqueados.stream()
+                .filter(lote -> lote.getSucursal().getId().equals(origen.getId()))
+                .filter(lote -> lote.getCantidad() > 0 && !lote.getFechaVencimiento().isBefore(hoy))
+                .toList();
+        long existencia = disponibles.stream().mapToLong(Lote::getCantidad).sum();
+        if (traslado.getCantidad() > existencia) {
+            throw new ExistenciaInsuficienteException(producto.getNombre(), origen.getNombre(), existencia);
+        }
+        List<Lote> enDestino = bloqueados.stream()
+                .filter(lote -> lote.getSucursal().getId().equals(traslado.getDestino().getId()))
+                .toList();
+        Set<LoteMovido> movidos = new LinkedHashSet<>();
+        int restante = traslado.getCantidad();
+        for (Lote lote : disponibles) {
+            if (restante == 0) {
+                break;
+            }
+            int unidades = Math.min(restante, lote.getCantidad());
+            Lote recibido = sumarEnDestino(lote, unidades, traslado.getDestino(), enDestino);
+            lote.descontar(unidades);
+            movidos.add(new LoteMovido(lote.getId(), recibido.getId(), unidades));
+            restante -= unidades;
+        }
+        return movidos;
+    }
+
+    /** La base solo admite un lote por número, producto y sucursal: si ya existe, debe ser el mismo. */
+    private Lote sumarEnDestino(Lote lote, int unidades, Sucursal destino, List<Lote> enDestino) {
+        Lote existente = enDestino.stream()
+                .filter(otro -> otro.getNumero().equalsIgnoreCase(lote.getNumero()))
+                .findFirst().orElse(null);
+        if (existente == null) {
+            return lotes.save(lote.trasladarA(destino, unidades));
+        }
+        if (!existente.tieneLosMismosDatos(lote)) {
+            throw new DatoDuplicadoException("Tu sucursal ya tiene el lote " + lote.getNumero()
+                    + " de este producto con otro costo, vencimiento o proveedor.");
+        }
+        existente.recibir(unidades);
+        return existente;
+    }
+
+    private Traslado buscarParaCambiarEstado(Long id) {
+        return traslados.buscarParaCambiarEstado(id)
+                .orElseThrow(() -> new NoEncontradoException("El traslado no existe."));
+    }
+
     /** Decide el gerente del origen, porque la mercadería sale de su inventario (SUP-9). */
     private Traslado buscarEnOrigen(Long id, UsuarioActual usuario) {
-        Traslado traslado = traslados.buscarParaCambiarEstado(id)
-                .orElseThrow(() -> new NoEncontradoException("El traslado no existe."));
+        Traslado traslado = buscarParaCambiarEstado(id);
         permisos.exigirSucursal(usuario, traslado.getOrigen());
         return traslado;
     }

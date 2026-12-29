@@ -52,6 +52,19 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
             """)
     List<Lote> buscarParaRestaurar(@Param("ids") Collection<Long> ids);
 
+    /**
+     * Bloquea los lotes del producto en las dos sucursales de un traslado, incluso agotados o vencidos.
+     * El orden por sucursal evita que dos traslados en sentidos opuestos se bloqueen entre sí.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select l from Lote l
+            where l.producto.id = :productoId and l.sucursal.id in (:origenId, :destinoId)
+            order by l.sucursal.id, l.fechaVencimiento, l.id
+            """)
+    List<Lote> buscarParaTrasladar(@Param("productoId") Long productoId, @Param("origenId") Long origenId,
+            @Param("destinoId") Long destinoId);
+
     /** Detecta existencia vencida cuando no quedan lotes vendibles para el producto. */
     boolean existsBySucursal_IdAndProducto_IdAndFechaVencimientoBeforeAndCantidadGreaterThan(Long sucursalId,
             Long productoId, LocalDate fechaVencimiento, int cantidad);
