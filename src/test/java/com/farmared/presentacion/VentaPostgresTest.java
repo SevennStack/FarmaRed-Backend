@@ -271,7 +271,9 @@ class VentaPostgresTest {
                 return anular(venta, "Segundo motivo", tokenGerente);
             });
             inicio.countDown();
-            esperarBloqueos("from venta", 2);
+            // La primera anulación espera por la venta y la segunda por el bloqueo previo del cajero.
+            esperarBloqueos("from venta", 1);
+            esperarBloqueos("from usuario", 1);
             bloqueo.commit();
             var r1 = primera.get(10, TimeUnit.SECONDS);
             var r2 = segunda.get(10, TimeUnit.SECONDS);
@@ -310,7 +312,9 @@ class VentaPostgresTest {
                 return confirmar(token, linea(producto, 1));
             });
             inicio.countDown();
-            esperarBloqueos("from lote", 2);
+            // La anulación espera por el lote; la venta espera por el mismo cajero antes de tocar inventario.
+            esperarBloqueos("from lote", 1);
+            esperarBloqueos("from usuario", 1);
             bloqueo.commit();
             respuestaAnulacion = anulacion.get(10, TimeUnit.SECONDS);
             respuestaVenta = nuevaVenta.get(10, TimeUnit.SECONDS);
@@ -645,10 +649,8 @@ class VentaPostgresTest {
     void rechazaTurnoCerradoSinDescontar() throws Exception {
         long producto = producto(false);
         long lote = lote(producto, 1, 5, HOY);
-        sql.update("""
-                insert into cierre_turno (fecha, efectivo_declarado, total_vendido, cajero_id, sucursal_id)
-                values (?, 0, 0, ?, 1)
-                """, HOY, cajero);
+        var cierre = enviar("/caja/turno/cierre", "{\"efectivoDeclarado\":0}", token);
+        assertEquals(201, cierre.statusCode(), cierre.body());
 
         var respuesta = confirmar(token, linea(producto, 1));
 
@@ -656,6 +658,20 @@ class VentaPostgresTest {
         assertEquals("TURNO_CERRADO", JsonPath.read(respuesta.body(), "$.codigo"));
         assertEquals(5, cantidad(lote));
         assertEquals(0, ventas(cajero));
+
+        String nombreOtroCajero = "cajero-kan53-abierto-" + sufijo();
+        long otroCajero = sql.queryForObject("""
+                insert into usuario (nombre_completo, nombre_usuario, contrasena_cifrada, rol, sucursal_id)
+                select 'Cajero con turno abierto', ?, contrasena_cifrada, 'CAJERO', sucursal_id
+                from usuario where id = ? returning id
+                """, Long.class, nombreOtroCajero, cajero);
+        String otroToken = iniciarSesion(nombreOtroCajero);
+        long otroProducto = producto(false);
+        long otroLote = lote(otroProducto, 1, 3, HOY.plusDays(1));
+        var ventaTurnoAbierto = confirmar(otroToken, linea(otroProducto, 1));
+        assertEquals(201, ventaTurnoAbierto.statusCode(), ventaTurnoAbierto.body());
+        assertEquals(2, cantidad(otroLote));
+        assertEquals(1, ventas(otroCajero));
     }
 
     private String iniciarSesion(String usuario) throws Exception {

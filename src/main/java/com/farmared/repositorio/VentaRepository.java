@@ -29,6 +29,23 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
     @Query("select v from Venta v where v.id = :id")
     Optional<Venta> buscarParaAnular(@Param("id") Long id);
 
+    /** Lee solo la clave del cajero antes de adquirir los bloqueos en el orden cajero → venta. */
+    @Query("select v.cajero.id from Venta v where v.id = :id")
+    Optional<Long> buscarCajeroId(@Param("id") Long id);
+
+    @Query("""
+            select coalesce(sum(v.total), 0)
+            from Venta v
+            where v.cajero.id = :cajeroId
+              and v.sucursal.id = :sucursalId
+              and v.fechaHora >= :desde
+              and v.fechaHora < :hasta
+              and v.estado = :estado
+            """)
+    java.math.BigDecimal totalVendidoDelDia(@Param("cajeroId") Long cajeroId,
+            @Param("sucursalId") Long sucursalId, @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta, @Param("estado") Estado estado);
+
     @EntityGraph(attributePaths = {"cajero", "anulacion", "anulacion.gerente"})
     @Query(value = """
             select v from Venta v
