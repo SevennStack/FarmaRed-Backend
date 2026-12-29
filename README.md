@@ -119,13 +119,33 @@ es `farmared_kan49_test` o `farmared_kan53_test` y verifican que la conexión co
 conservan su interruptor y destino; `FARMARED_KAN53_DB_URL` permite apuntarlas también a la instancia aislada.
 
 ```bash
-POSTGRES_DB=farmared_kan53_test POSTGRES_PORT=5437 /usr/local/bin/docker-compose -p farmared-kan53 up -d --wait db
+POSTGRES_DB=farmared_kan53_test POSTGRES_PORT=5437 docker-compose -p farmared-kan53 up -d --wait db
 FARMARED_KAN53_POSTGRES=true FARMARED_REPORTES_POSTGRES=true \
 FARMARED_KAN53_DB_URL=jdbc:postgresql://localhost:5437/farmared_kan53_test mvn verify
 ```
 
 No ejecutes `down` si quieres conservar ese contenedor de pruebas. Ninguna de estas pruebas trunca tablas ni borra
 datos persistentes; agrega filas con identificadores únicos y la prueba de rollback crea y elimina su trigger temporal.
+
+### Pruebas PostgreSQL de cierre de turno (KAN-58)
+
+`CierreTurnoPostgresTest` se activa exclusivamente con `FARMARED_KAN58_POSTGRES=true`. Comprueba el nombre de la base
+antes de escribir y solo acepta `farmared_kan58_test`. El valor predeterminado de desarrollo usa el servicio `db` del
+`compose.yaml`, puerto 5439 y las credenciales locales de ejemplo `farmared` / `farmared_dev`; se pueden sustituir con
+`FARMARED_KAN58_DB_URL`, `FARMARED_KAN58_DB_USUARIO` y `FARMARED_KAN58_DB_CONTRASENA`.
+
+```bash
+POSTGRES_DB=farmared_kan58_test POSTGRES_PORT=5439 docker-compose -p farmared-kan58-test up -d --wait db
+FARMARED_KAN58_POSTGRES=true \
+FARMARED_KAN58_DB_URL=jdbc:postgresql://localhost:5439/farmared_kan58_test \
+FARMARED_KAN58_DB_USUARIO=farmared FARMARED_KAN58_DB_CONTRASENA=farmared_dev \
+mvn test
+```
+
+Las pruebas insertan fixtures con nombres únicos. Los escenarios de concurrencia coordinan transacciones independientes
+mediante bloqueos observados en PostgreSQL; dos escenarios instalan barreras temporales en `cierre_turno` y las eliminan
+en `finally`. Mantén la instancia dedicada de KAN-58 separada de las bases KAN-49/KAN-53 y reportes. No ejecutes `down`
+si quieres conservar el contenedor.
 
 ## Integración continua
 

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
@@ -104,7 +105,7 @@ class VentaServiceTest {
         ReflectionTestUtils.setField(venta, "id", 88L);
         ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 77L);
         when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
-        when(ventas.buscarParaAnular(88L)).thenReturn(Optional.of(venta));
+        prepararVentaParaAnular(88L, venta);
         List<SalidaOriginal> salidasOriginales = List.of(salida(77L, 15L, 8, 101L, 5),
                 salida(77L, 15L, 8, 102L, 3));
         when(ventas.buscarSalidasOriginales(88L)).thenReturn(salidasOriginales);
@@ -124,6 +125,11 @@ class VentaServiceTest {
         assertEquals(new BigDecimal("16.00"), venta.getDescuento());
         assertEquals(new BigDecimal("144.00"), venta.getTotal());
         verify(anulaciones).save(org.mockito.ArgumentMatchers.any(Anulacion.class));
+        var orden = inOrder(ventas, usuarios, lotes);
+        orden.verify(ventas).buscarCajeroId(88L);
+        orden.verify(usuarios).buscarParaOperacionDeCaja(8L);
+        orden.verify(ventas).buscarParaAnular(88L);
+        orden.verify(lotes).buscarParaRestaurar(anyCollection());
 
         var segunda = assertThrows(com.farmared.dominio.excepcion.VentaYaAnuladaException.class,
                 () -> servicio().anular(88L, new SolicitudAnulacion("Duplicada"), GERENTE));
@@ -160,7 +166,7 @@ class VentaServiceTest {
         Sucursal sucursal = Datos.sucursal(3, "Centro");
         Usuario cajero = new Usuario("Cajero", "cajero", "hash", Rol.CAJERO, sucursal);
         Venta venta = new Venta(cajero, LocalDateTime.now());
-        when(ventas.buscarParaAnular(88L)).thenReturn(Optional.of(venta));
+        prepararVentaParaAnular(88L, venta);
         assertThrows(OperacionNoPermitidaException.class,
                 () -> servicio().anular(88L, new SolicitudAnulacion("Motivo"), GERENTE));
         verifyNoInteractions(lotes, anulaciones);
@@ -189,7 +195,7 @@ class VentaServiceTest {
         ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 78L);
         ReflectionTestUtils.setField(venta.getDetalles().get(1), "id", 79L);
         when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
-        when(ventas.buscarParaAnular(89L)).thenReturn(Optional.of(venta));
+        prepararVentaParaAnular(89L, venta);
         List<SalidaOriginal> salidasOriginales = List.of(salida(78L, 15L, 2, 201L, 2),
                 salida(79L, 16L, 3, 202L, 3));
         when(ventas.buscarSalidasOriginales(89L)).thenReturn(salidasOriginales);
@@ -218,7 +224,7 @@ class VentaServiceTest {
         ReflectionTestUtils.setField(venta, "id", 90L);
         ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 80L);
         when(usuarios.findById(44L)).thenReturn(Optional.of(gerente));
-        when(ventas.buscarParaAnular(90L)).thenReturn(Optional.of(venta));
+        prepararVentaParaAnular(90L, venta);
         List<SalidaOriginal> salidasInconsistentes = List.of(salida(80L, 15L, 3, 301L, 2));
         when(ventas.buscarSalidasOriginales(90L)).thenReturn(salidasInconsistentes);
 
@@ -247,7 +253,7 @@ class VentaServiceTest {
         venta.agregar(producto, 1, List.of(loteConId(producto, sucursal, 1, 401L)));
         ReflectionTestUtils.setField(venta, "id", 91L);
         ReflectionTestUtils.setField(venta.getDetalles().get(0), "id", 81L);
-        when(ventas.buscarParaAnular(91L)).thenReturn(Optional.of(venta));
+        prepararVentaParaAnular(91L, venta);
         List<SalidaOriginal> salida = List.of(salida(81L, 15L, 1, 401L, 1));
         when(ventas.buscarSalidasOriginales(91L)).thenReturn(salida);
         when(lotes.buscarParaRestaurar(anyCollection())).thenReturn(List.of());
@@ -591,6 +597,13 @@ class VentaServiceTest {
     private VentaService servicio() {
         return new VentaService(lotes, productos, usuarios, ventas, recetas, tarjetas, anulaciones,
                 new PermisoService(), RELOJ);
+    }
+
+    private void prepararVentaParaAnular(Long ventaId, Venta venta) {
+        ReflectionTestUtils.setField(venta.getCajero(), "id", 8L);
+        when(ventas.buscarCajeroId(ventaId)).thenReturn(Optional.of(8L));
+        when(usuarios.buscarParaOperacionDeCaja(8L)).thenReturn(Optional.of(venta.getCajero()));
+        when(ventas.buscarParaAnular(ventaId)).thenReturn(Optional.of(venta));
     }
 
     private Sucursal cajaAbierta() {

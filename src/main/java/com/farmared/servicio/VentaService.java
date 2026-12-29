@@ -152,8 +152,15 @@ public class VentaService {
                 .orElseThrow(() -> new OperacionNoPermitidaException(
                         "Únicamente el gerente puede anular ventas."));
 
+        Long cajeroId = ventas.buscarCajeroId(ventaId)
+                .orElseThrow(() -> new NoEncontradoException("La venta no existe."));
+        usuarios.buscarParaOperacionDeCaja(cajeroId)
+                .orElseThrow(() -> new NoEncontradoException("El cajero de la venta no existe."));
         Venta venta = ventas.buscarParaAnular(ventaId)
                 .orElseThrow(() -> new NoEncontradoException("La venta no existe."));
+        if (!venta.getCajero().getId().equals(cajeroId)) {
+            throw new DatoInvalidoException("ventaId", "El cajero de la venta cambió durante la anulación.");
+        }
         permisos.exigirSucursal(usuarioActual, venta.getSucursal());
         if (!gerente.perteneceA(venta.getSucursal())) {
             throw new OperacionNoPermitidaException(
