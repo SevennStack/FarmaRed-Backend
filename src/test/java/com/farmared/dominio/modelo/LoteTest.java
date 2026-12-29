@@ -56,6 +56,18 @@ class LoteTest {
         assertEquals(3, lote.getCantidad());
     }
 
+    @org.junit.jupiter.api.Test
+    void recibirRechazaCantidadNoPositivaYDesbordamiento() {
+        Lote lote = crearLote(3);
+        lote.recibir(4);
+        assertEquals(7, lote.getCantidad());
+
+        assertThrows(DatoInvalidoException.class, () -> lote.recibir(0));
+        Lote lleno = crearLote(Integer.MAX_VALUE);
+        assertThrows(DatoInvalidoException.class, () -> lleno.recibir(1));
+        assertEquals(7, lote.getCantidad());
+    }
+
     private static Lote crearLote(int cantidad) {
         Lote lote = new Lote("L-100", 1, new BigDecimal("2.50"), HOY.minusDays(1),
                 new Producto("MED-001", "Amoxicilina", "Caja de 21", new BigDecimal("48.00"), "Antibióticos", true, 10),

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,6 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.farmared.Datos;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.EstadoTrasladoInvalidoException;
+import com.farmared.dominio.modelo.Traslado.LoteMovido;
 
 class TrasladoTest {
 
@@ -126,6 +128,44 @@ class TrasladoTest {
         // Entonces indica el campo y sigue solicitado
         assertEquals("motivo", error.getCampo());
         assertEquals(EstadoTraslado.SOLICITADO, traslado.getEstado());
+    }
+
+    // HU-25 C3
+    @Test
+    void recibirTrasladoAprobado_lanzaExcepcion() {
+        // Dado un traslado aprobado, pero no enviado
+        Traslado traslado = trasladoEn(EstadoTraslado.APROBADO);
+
+        // Cuando se intenta recibir
+        EstadoTrasladoInvalidoException error = assertThrows(EstadoTrasladoInvalidoException.class,
+                () -> traslado.recibir(Set.of(new LoteMovido(1L, 2L, 20))));
+
+        // Entonces indica que aún no ha sido enviado, y sigue aprobado
+        assertEquals("El traslado aún no ha sido enviado. Este traslado está aprobado.", error.getMessage());
+        assertEquals(EstadoTraslado.APROBADO, traslado.getEstado());
+        assertEquals(Set.of(), traslado.getLotesMovidos());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EstadoTraslado.class, names = {"SOLICITADO", "RECIBIDO", "RECHAZADO"})
+    void recibirOtroEstado_lanzaExcepcion(EstadoTraslado estado) {
+        // Dado un traslado que no está enviado, cuando se recibe, entonces no cambia
+        Traslado traslado = trasladoEn(estado);
+
+        assertThrows(EstadoTrasladoInvalidoException.class,
+                () -> traslado.recibir(Set.of(new LoteMovido(1L, 2L, 20))));
+        assertEquals(estado, traslado.getEstado());
+    }
+
+    @Test
+    void recibirConLotesQueNoSumanLaCantidad_lanzaExcepcion() {
+        // Dado un traslado enviado de 20 unidades, cuando los lotes movidos suman 19
+        Traslado traslado = trasladoEn(EstadoTraslado.ENVIADO);
+
+        assertThrows(DatoInvalidoException.class, () -> traslado.recibir(Set.of(new LoteMovido(1L, 2L, 19))));
+
+        // Entonces sigue enviado
+        assertEquals(EstadoTraslado.ENVIADO, traslado.getEstado());
     }
 
     /** Todavía no hay una operación para llegar a todos los estados. */

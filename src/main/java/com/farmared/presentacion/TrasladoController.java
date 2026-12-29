@@ -82,4 +82,18 @@ public class TrasladoController {
     public DatosTraslado enviar(@PathVariable("id") Long id, @AuthenticationPrincipal UsuarioActual usuario) {
         return traslados.enviar(id, usuario);
     }
+
+    @GetMapping("/recepciones")
+    @PreAuthorize("hasRole('BODEGUERO')")
+    public Pagina<DatosTraslado> consultarRecepciones(@AuthenticationPrincipal UsuarioActual usuario,
+            @RequestParam(name = "pagina", defaultValue = "0") int pagina,
+            @RequestParam(name = "tamanio", defaultValue = "10") int tamanio) {
+        return traslados.consultarRecepciones(usuario, pagina, tamanio);
+    }
+
+    @PatchMapping("/{id}/recepcion")
+    @PreAuthorize("hasRole('BODEGUERO')")
+    public DatosTraslado recibir(@PathVariable("id") Long id, @AuthenticationPrincipal UsuarioActual usuario) {
+        return traslados.recibir(id, usuario);
+    }
 }

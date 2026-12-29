@@ -26,6 +26,9 @@ public interface TrasladoRepository extends JpaRepository<Traslado, Long> {
     Page<Traslado> findByDestinoId(Long destinoId, Pageable pagina);
 
     @EntityGraph(attributePaths = {"producto", "origen", "destino"})
+    Page<Traslado> findByDestinoIdAndEstado(Long destinoId, EstadoTraslado estado, Pageable pagina);
+
+    @EntityGraph(attributePaths = {"producto", "origen", "destino"})
     Page<Traslado> findByEstadoIn(Collection<EstadoTraslado> estados, Pageable pagina);
 
     @Query(value = """
@@ -53,7 +56,7 @@ public interface TrasladoRepository extends JpaRepository<Traslado, Long> {
             @Param("filtrarDesde") boolean filtrarDesde, @Param("desde") LocalDateTime desde,
             @Param("filtrarHasta") boolean filtrarHasta, @Param("hasta") LocalDateTime hasta, Pageable pagina);
 
-    /** Bloquea la fila, para que dos solicitudes a la vez no aprueben y rechacen el mismo traslado. */
+    /** Bloquea la fila, para que dos solicitudes a la vez no cambien el mismo traslado. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Traslado t where t.id = :id")
     Optional<Traslado> buscarParaCambiarEstado(@Param("id") Long id);

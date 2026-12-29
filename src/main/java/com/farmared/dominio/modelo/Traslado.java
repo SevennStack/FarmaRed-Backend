@@ -1,7 +1,12 @@
 package com.farmared.dominio.modelo;
 
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -9,6 +14,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
 import com.farmared.dominio.excepcion.DatoInvalidoException;
@@ -32,6 +38,11 @@ public class Traslado {
     private Sucursal origen;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     private Sucursal destino;
+
+    /** Vacío hasta que el traslado se recibe (RN-18). */
+    @ElementCollection
+    @CollectionTable(name = "traslado_lote", joinColumns = @JoinColumn(name = "traslado_id"))
+    private Set<LoteMovido> lotesMovidos = new LinkedHashSet<>();
 
     /** Lo necesita JPA. */
     protected Traslado() {
@@ -66,6 +77,28 @@ public class Traslado {
         estado = EstadoTraslado.ENVIADO;
     }
 
+    /** El servicio mueve las existencias en la misma transacción (RN-18). */
+    public void recibir(Set<LoteMovido> movidos) {
+        exigirEnviado();
+        if (movidos.stream().mapToInt(LoteMovido::cantidad).sum() != cantidad) {
+            throw new DatoInvalidoException("cantidad", "Los lotes movidos deben sumar la cantidad del traslado.");
+        }
+        lotesMovidos.addAll(movidos);
+        estado = EstadoTraslado.RECIBIDO;
+    }
+
+    /** Solo se recibe un traslado enviado (RN-5, SUP-9). */
+    public void exigirEnviado() {
+        if (estado == EstadoTraslado.SOLICITADO || estado == EstadoTraslado.APROBADO) {
+            throw new EstadoTrasladoInvalidoException("El traslado aún no ha sido enviado. Este traslado está "
+                    + estado.name().toLowerCase(Locale.ROOT) + ".");
+        }
+        if (estado != EstadoTraslado.ENVIADO) {
+            throw new EstadoTrasladoInvalidoException("Solo se puede recibir un traslado enviado."
+                    + " Este traslado está " + estado.name().toLowerCase(Locale.ROOT) + ".");
+        }
+    }
+
     /** Un traslado rechazado ya no cambia de estado. */
     public void rechazar(String motivo) {
         exigirSolicitado();
@@ -82,6 +115,11 @@ public class Traslado {
             throw new EstadoTrasladoInvalidoException("Solo se puede aprobar o rechazar un traslado solicitado."
                     + " Este traslado está " + estado.name().toLowerCase(Locale.ROOT) + ".");
         }
+    }
+
+    /** Unidades que salieron de un lote del origen y el lote del destino donde quedaron. */
+    @Embeddable
+    public record LoteMovido(Long loteOrigenId, Long loteDestinoId, int cantidad) {
     }
 
     public Long getId() {
@@ -110,5 +148,9 @@ public class Traslado {
 
     public Sucursal getDestino() {
         return destino;
+    }
+
+    public Set<LoteMovido> getLotesMovidos() {
+        return Set.copyOf(lotesMovidos);
     }
 }

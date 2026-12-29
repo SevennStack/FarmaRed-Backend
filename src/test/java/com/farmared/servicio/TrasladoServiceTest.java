@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -19,11 +20,15 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,6 +37,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
 import com.farmared.Datos;
+import com.farmared.dominio.excepcion.DatoDuplicadoException;
 import com.farmared.dominio.excepcion.DatoInvalidoException;
 import com.farmared.dominio.excepcion.EstadoTrasladoInvalidoException;
 import com.farmared.dominio.excepcion.ExistenciaInsuficienteException;
@@ -40,10 +46,13 @@ import com.farmared.dominio.excepcion.OperacionNoPermitidaException;
 import com.farmared.dominio.excepcion.ProductoInactivoException;
 import com.farmared.dominio.modelo.CambioEstadoTraslado;
 import com.farmared.dominio.modelo.EstadoTraslado;
+import com.farmared.dominio.modelo.Lote;
 import com.farmared.dominio.modelo.Producto;
+import com.farmared.dominio.modelo.Proveedor;
 import com.farmared.dominio.modelo.Rol;
 import com.farmared.dominio.modelo.Sucursal;
 import com.farmared.dominio.modelo.Traslado;
+import com.farmared.dominio.modelo.Traslado.LoteMovido;
 import com.farmared.dominio.modelo.Usuario;
 import com.farmared.repositorio.CambioEstadoTrasladoRepository;
 import com.farmared.repositorio.LoteRepository;
@@ -87,6 +96,8 @@ class TrasladoServiceTest {
     private Usuario bodegueroNorte;
     private UsuarioActual bodegueroNorteActual;
     private Traslado pendiente;
+    private Usuario bodegueroCentro;
+    private UsuarioActual bodegueroCentroActual;
 
     @BeforeEach
     void preparar() {
@@ -108,6 +119,10 @@ class TrasladoServiceTest {
         pendiente = Datos.conId(new Traslado(20, producto, norte, centro), 7);
         lenient().when(usuarios.getReferenceById(9L)).thenReturn(responsableNorte);
         lenient().when(usuarios.getReferenceById(10L)).thenReturn(bodegueroNorte);
+        // Lo recibe el bodeguero del Centro
+        bodegueroCentro = Datos.usuario(12, "bodeguero.centro", Rol.BODEGUERO, centro);
+        bodegueroCentroActual = new UsuarioActual(12L, "bodeguero.centro", Rol.BODEGUERO, 1L, UUID.randomUUID());
+        lenient().when(usuarios.getReferenceById(12L)).thenReturn(bodegueroCentro);
         lenient().when(traslados.buscarParaCambiarEstado(7L)).thenReturn(Optional.of(pendiente));
         servicio = new TrasladoService(traslados, cambios, lotes, productos, sucursales, usuarios,
                 new PermisoService(), Clock.fixed(Instant.parse("2026-01-10T09:30:00Z"), ZoneOffset.UTC));
@@ -475,6 +490,223 @@ class TrasladoServiceTest {
         assertThrows(NoEncontradoException.class, () -> servicio.consultarHistorial(99L));
 
         verifyNoInteractions(cambios);
+    }
+
+    // HU-25 C1
+    @Test
+    void recibirTraslado_descuentaOrigenYSumaDestino() {
+        // Dado un traslado enviado de 20 unidades, con 50 en el Norte y 5 del mismo lote en el Centro
+        enviado();
+        Lote origen = lote(31, "L-100", 50, "2.50", 90, 5, pendiente.getOrigen());
+        Lote destino = lote(32, "L-100", 5, "2.50", 90, 5, pendiente.getDestino());
+        conLotes(destino, origen);
+
+        // Cuando el bodeguero del Centro confirma la recepción
+        DatosTraslado respuesta = servicio.recibir(7L, bodegueroCentroActual);
+
+        // Entonces pasa a recibido, se descuentan 20 en el Norte y se suman 20 en el Centro
+        assertEquals(EstadoTraslado.RECIBIDO, respuesta.estado());
+        assertEquals(30, origen.getCantidad());
+        assertEquals(25, destino.getCantidad());
+        // Y queda registrado qué lote se movió, quién lo recibió y cuándo
+        assertEquals(Set.of(new LoteMovido(31L, 32L, 20)), pendiente.getLotesMovidos());
+        ArgumentCaptor<CambioEstadoTraslado> cambio = ArgumentCaptor.forClass(CambioEstadoTraslado.class);
+        verify(cambios).save(cambio.capture());
+        assertEquals(EstadoTraslado.RECIBIDO, cambio.getValue().getEstado());
+        assertSame(bodegueroCentro, cambio.getValue().getResponsable());
+        assertEquals(LocalDateTime.of(2026, 1, 10, 9, 30), cambio.getValue().getFechaHora());
+        // Y el lote que ya existía no se duplica
+        verify(lotes, never()).save(any());
+    }
+
+    // HU-25 C2
+    @Test
+    void recibirTraslado_conservaDatosDelLote() {
+        // Dado un traslado enviado cuyas unidades vienen del lote L-100, que el Centro no tiene
+        enviado();
+        Lote origen = lote(31, "L-100", 50, "2.50", 90, 5, pendiente.getOrigen());
+        conLotes(origen);
+        alGuardarLotesAsignarIdDesde(40);
+
+        // Cuando se confirma la recepción
+        servicio.recibir(7L, bodegueroCentroActual);
+
+        // Entonces el Centro lo registra con el mismo número, costo, vencimiento y proveedor
+        ArgumentCaptor<Lote> guardado = ArgumentCaptor.forClass(Lote.class);
+        verify(lotes).save(guardado.capture());
+        Lote recibido = guardado.getValue();
+        assertEquals("L-100", recibido.getNumero());
+        assertEquals(new BigDecimal("2.50"), recibido.getCosto());
+        assertEquals(HOY.plusDays(90), recibido.getFechaVencimiento());
+        assertSame(origen.getProveedor(), recibido.getProveedor());
+        assertSame(producto, recibido.getProducto());
+        assertSame(pendiente.getDestino(), recibido.getSucursal());
+        assertEquals(20, recibido.getCantidad());
+        assertEquals(30, origen.getCantidad());
+    }
+
+    // HU-25 C4
+    @Test
+    void recibirSinExistenciaEnOrigen_lanzaExcepcion() {
+        // Dado un traslado enviado de 20 unidades, y que en el Norte ya solo quedan 19
+        enviado();
+        Lote origen = lote(31, "L-100", 19, "2.50", 90, 5, pendiente.getOrigen());
+        Lote destino = lote(32, "L-100", 5, "2.50", 90, 5, pendiente.getDestino());
+        conLotes(destino, origen);
+
+        // Cuando se intenta recibir
+        ExistenciaInsuficienteException error = assertThrows(ExistenciaInsuficienteException.class,
+                () -> servicio.recibir(7L, bodegueroCentroActual));
+
+        // Entonces indica la existencia, no cambia ninguna y el traslado sigue enviado
+        assertTrue(error.getMessage().contains("Unidades disponibles: 19."));
+        assertEquals(19, origen.getCantidad());
+        assertEquals(5, destino.getCantidad());
+        assertEquals(EstadoTraslado.ENVIADO, pendiente.getEstado());
+        verify(lotes, never()).save(any());
+        verifyNoInteractions(cambios);
+    }
+
+    @Test
+    void recibirTraslado_tomaVariosLotesEmpezandoPorElQueVenceAntes() {
+        // Dados tres lotes vigentes: el primero vence hoy y no alcanza para las 20 unidades
+        enviado();
+        Lote primero = lote(31, "L-1", 8, "2.50", 0, 5, pendiente.getOrigen());
+        Lote segundo = lote(32, "L-2", 30, "3.00", 60, 6, pendiente.getOrigen());
+        Lote tercero = lote(33, "L-3", 40, "2.00", 90, 5, pendiente.getOrigen());
+        conLotes(primero, segundo, tercero);
+        alGuardarLotesAsignarIdDesde(40);
+
+        // Cuando se confirma la recepción
+        servicio.recibir(7L, bodegueroCentroActual);
+
+        // Entonces salen 8 del primero, 12 del segundo y ninguna del tercero
+        assertEquals(0, primero.getCantidad());
+        assertEquals(18, segundo.getCantidad());
+        assertEquals(40, tercero.getCantidad());
+        assertEquals(Set.of(new LoteMovido(31L, 40L, 8), new LoteMovido(32L, 41L, 12)),
+                pendiente.getLotesMovidos());
+    }
+
+    @Test
+    void recibirTraslado_noUsaLotesVencidos() {
+        // Dado un lote vencido ayer con 50 unidades y uno vigente con 20
+        enviado();
+        Lote vencido = lote(31, "L-1", 50, "2.50", -1, 5, pendiente.getOrigen());
+        Lote vigente = lote(32, "L-2", 20, "2.50", 30, 5, pendiente.getOrigen());
+        conLotes(vencido, vigente);
+        alGuardarLotesAsignarIdDesde(40);
+
+        // Cuando se confirma la recepción, entonces solo salen unidades del vigente
+        servicio.recibir(7L, bodegueroCentroActual);
+
+        assertEquals(50, vencido.getCantidad());
+        assertEquals(0, vigente.getCantidad());
+    }
+
+    @Test
+    void recibirConSoloLotesVencidos_indicaQueNoHayExistencia() {
+        // Dado que en el Norte solo quedan unidades vencidas
+        enviado();
+        Lote vencido = lote(31, "L-1", 50, "2.50", -1, 5, pendiente.getOrigen());
+        conLotes(vencido);
+
+        // Cuando se intenta recibir, entonces la existencia disponible es cero
+        ExistenciaInsuficienteException error = assertThrows(ExistenciaInsuficienteException.class,
+                () -> servicio.recibir(7L, bodegueroCentroActual));
+        assertTrue(error.getMessage().contains("Unidades disponibles: 0."));
+        assertEquals(50, vencido.getCantidad());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"9.99, 90, 5", "2.50, 91, 5", "2.50, 90, 6"})
+    void recibirLoteConMismoNumeroYOtrosDatos_esRechazado(String costo, int dias, long proveedorId) {
+        // Dado que el Centro tiene un L-100 con otro costo, otro vencimiento u otro proveedor
+        enviado();
+        Lote origen = lote(31, "L-100", 50, "2.50", 90, 5, pendiente.getOrigen());
+        Lote destino = lote(32, "L-100", 5, costo, dias, proveedorId, pendiente.getDestino());
+        conLotes(destino, origen);
+
+        // Cuando se intenta recibir
+        DatoDuplicadoException error = assertThrows(DatoDuplicadoException.class,
+                () -> servicio.recibir(7L, bodegueroCentroActual));
+
+        // Entonces indica el lote, no se mezclan y el traslado sigue enviado
+        assertTrue(error.getMessage().contains("L-100"));
+        assertEquals(50, origen.getCantidad());
+        assertEquals(5, destino.getCantidad());
+        assertEquals(EstadoTraslado.ENVIADO, pendiente.getEstado());
+        verifyNoInteractions(cambios);
+    }
+
+    @Test
+    void recibirDosVeces_noDescuentaOtraVez() {
+        // Dado un traslado que ya se recibió
+        enviado();
+        Lote origen = lote(31, "L-100", 50, "2.50", 90, 5, pendiente.getOrigen());
+        Lote destino = lote(32, "L-100", 5, "2.50", 90, 5, pendiente.getDestino());
+        conLotes(destino, origen);
+        servicio.recibir(7L, bodegueroCentroActual);
+
+        // Cuando se recibe otra vez, entonces se rechaza y las existencias no cambian de nuevo
+        assertThrows(EstadoTrasladoInvalidoException.class, () -> servicio.recibir(7L, bodegueroCentroActual));
+        assertEquals(30, origen.getCantidad());
+        assertEquals(25, destino.getCantidad());
+    }
+
+    @Test
+    void bodegueroDeOtraSucursal_noPuedeRecibir() {
+        // Dado un traslado enviado al Centro, cuando lo intenta recibir el bodeguero del Norte, que lo envió
+        enviado();
+
+        assertThrows(OperacionNoPermitidaException.class, () -> servicio.recibir(7L, bodegueroNorteActual));
+
+        // Entonces sigue enviado y no se tocan los lotes
+        assertEquals(EstadoTraslado.ENVIADO, pendiente.getEstado());
+        verifyNoInteractions(cambios, lotes);
+    }
+
+    @Test
+    void recibirTrasladoInexistente_esRechazado() {
+        assertThrows(NoEncontradoException.class, () -> servicio.recibir(99L, bodegueroCentroActual));
+    }
+
+    @Test
+    void consultarRecepciones_devuelveSoloLosEnviadosHaciaSuSucursal() {
+        // Dado un traslado enviado al Centro, y una página y un tamaño fuera de los límites
+        enviado();
+        PageRequest pagina = PageRequest.of(0, 50, Sort.by("id"));
+        when(traslados.findByDestinoIdAndEstado(1L, EstadoTraslado.ENVIADO, pagina))
+                .thenReturn(new PageImpl<>(List.of(pendiente), pagina, 1));
+
+        // Cuando consulta el bodeguero del Centro, entonces recibe ese traslado, con los límites corregidos
+        Pagina<DatosTraslado> respuesta = servicio.consultarRecepciones(bodegueroCentroActual, -1, 500);
+
+        assertEquals(1, respuesta.totalElementos());
+        assertEquals(7L, respuesta.contenido().get(0).id());
+        assertEquals(50, respuesta.tamanio());
+    }
+
+    private void enviado() {
+        pendiente.aprobar();
+        pendiente.enviar();
+    }
+
+    private void conLotes(Lote... bloqueados) {
+        when(lotes.buscarParaTrasladar(3L, 2L, 1L)).thenReturn(List.of(bloqueados));
+    }
+
+    private void alGuardarLotesAsignarIdDesde(long primero) {
+        AtomicLong siguiente = new AtomicLong(primero);
+        when(lotes.save(any())).thenAnswer(llamada -> Datos.conId((Lote) llamada.getArgument(0),
+                siguiente.getAndIncrement()));
+    }
+
+    private Lote lote(long id, String numero, int cantidad, String costo, int diasParaVencer, long proveedorId,
+            Sucursal sucursal) {
+        Proveedor proveedor = Datos.conId(new Proveedor("Distribuidora", "123-4", "5555-0101"), proveedorId);
+        return Datos.conId(new Lote(numero, cantidad, new BigDecimal(costo), HOY.plusDays(diasParaVencer), producto,
+                sucursal, proveedor), id);
     }
 
     private void verificarCambio(EstadoTraslado estado) {
