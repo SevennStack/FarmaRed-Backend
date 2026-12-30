@@ -1,0 +1,17 @@
+name: farmared-jenkins
+
+services:
+  jenkins:
+    build: .
+    ports:
+      # El 8080 lo usa la API. Solo se abre desde esta computadora
+      - "127.0.0.1:8081:8080"
+    environment:
+      TZ: America/Guatemala
+    volumes:
+      # Aquí quedan la configuración, las credenciales y el historial
+      - datos:/var/jenkins_home
+    restart: unless-stopped
+
+volumes:
+  datos:
