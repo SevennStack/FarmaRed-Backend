@@ -7,8 +7,8 @@ package com.farmared.dominio.modelo;
  */
 public record ExistenciaProducto(Producto producto, long existencia) {
 
-    /** También se avisa con la existencia igual al mínimo. */
+    /** Con la existencia igual al mínimo todavía no se avisa (RN-17). */
     public boolean bajoElMinimo() {
-        return existencia <= producto.getExistenciaMinima();
+        return existencia < producto.getExistenciaMinima();
     }
 }
