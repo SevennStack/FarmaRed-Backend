@@ -4,6 +4,14 @@ API REST con Spring Boot (Java 17+, Maven), JUnit 5, Mockito y JaCoCo.
 
 Parte del proyecto **FarmaRed** — Sistema de gestión para una cadena de farmacias (Análisis y Diseño de Sistemas 1, CUNOC).
 
+## Documentación
+
+Los informes, los manuales y los diagramas están en [docs/](docs/README.md). Para empezar:
+
+- [Manual técnico](docs/informes/13-manual-tecnico.pdf)
+- [Manual de usuario](docs/informes/14-manual-de-usuario.pdf)
+- [Historias de usuario](docs/informes/08-historias-de-usuario.pdf)
+
 ## Flujo de trabajo (Git Flow)
 
 | Rama | Propósito | Nace de | Se integra en |
@@ -134,7 +142,7 @@ El mínimo se revisa en cada paquete de esas dos capas. Quedan fuera del cálcul
 
 `VentaPostgresTest` conserva la activación `FARMARED_KAN49_POSTGRES` y también acepta
 `FARMARED_KAN53_POSTGRES`. Sin URL explícita, usa la base descartable histórica `farmared_kan49_test` en el puerto 5434.
-`TrasladoRepositoryPostgresTest` conserva `FARMARED_REPORTES_POSTGRES` y su destino histórico `farmared` en 5434.
+`LoteRepositoryPostgresTest`, `TrasladoRepositoryPostgresTest` y `VentaRepositoryPostgresTest` usan `FARMARED_REPORTES_POSTGRES` y su destino histórico `farmared` en 5434.
 Los comandos siguientes preparan una base nueva mediante Flyway. Si el volumen de pruebas ya tiene el esquema actual creado antes de Flyway, actívalo por primera vez con `FARMARED_FLYWAY_BASELINE_ON_MIGRATE=true` y `FARMARED_FLYWAY_BASELINE_VERSION=2`; no vuelvas a cargar datos de ejemplo que ya existan.
 
 ```bash
