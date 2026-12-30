@@ -32,6 +32,32 @@ git push -u origin feature/KAN-XX-descripcion
 # abrir Pull Request hacia develop
 ```
 
+## Primer despliegue y migraciones
+
+1. Copia `.env.example` como `.env` y configura las credenciales de PostgreSQL, la clave JWT y el administrador inicial.
+2. Desde `FarmaRed-Backend`, levanta el sistema con `docker compose up --build` (o solo `docker compose up --build backend`).
+3. En una base vacía, Flyway ejecuta automáticamente `V1__crear_esquema.sql` y luego `V2__relacionar_ventas_tarjetas_afiliacion.sql`. Las migraciones se registran en `flyway_schema_history`; Hibernate solo valida el resultado.
+4. Opcionalmente, después de que backend haya iniciado, carga los datos ficticios una sola vez:
+
+```bash
+docker compose exec -T db psql -U farmared -d farmared -v ON_ERROR_STOP=1 < db/02_datos_ejemplo.sql
+```
+
+Si cambiaste `POSTGRES_USER` o `POSTGRES_DB` en `.env`, usa esos valores en el comando. Carga los datos una sola vez en una base vacía; no repitas el seed en un volumen que ya contiene datos.
+
+### Adoptar una base de datos existente
+
+No ejecutes los scripts SQL antiguos ni borres el volumen para instalar Flyway. Antes de iniciar la nueva versión, configura temporalmente las variables de baseline en `.env` para que coincidan con el esquema existente:
+
+| Esquema existente | `FARMARED_FLYWAY_BASELINE_VERSION` | Acción de Flyway al primer inicio |
+|---|---:|---|
+| Esquema completo actual, incluida `tarjeta_afiliacion` y `venta.tarjeta_afiliacion_id` | `2` | Registra la base como versión 2 y no vuelve a crear ni migrar las tablas existentes. |
+| Esquema anterior, con `venta.numero_tarjeta` y sin `tarjeta_afiliacion` | `1` | Registra la versión 1 y ejecuta V2 para conservar y relacionar las tarjetas históricas. |
+
+En ambos casos agrega temporalmente `FARMARED_FLYWAY_BASELINE_ON_MIGRATE=true`, inicia backend y confirma en sus logs que terminó la migración y el arranque. Después quita esa variable o déjala en `false`; conserva el baseline-version elegido. **No adivines la versión:** si el esquema tiene otras diferencias, respáldalo y revisa primero su estructura. Flyway no convierte automáticamente cualquier esquema desconocido.
+
+En los siguientes arranques, Flyway consulta `flyway_schema_history` y aplica solamente migraciones nuevas. Para cambios futuros agrega una migración nueva (`V3__...sql`, `V4__...sql`, etc.); no edites migraciones que ya se ejecutaron.
+
 ## Ejecutar con Docker Compose
 
 Coloca los clones `FarmaRed-Backend` y `FarmaRed-Frontend` en la misma carpeta. Desde `FarmaRed-Backend`, ejecuta:
@@ -41,7 +67,7 @@ docker compose up --build
 ```
 
 La web queda en http://localhost:4200. Nginx sirve Angular y reenvía `/api` al backend. PostgreSQL
-usa un volumen persistente y carga los datos de ejemplo cuando inicializa un volumen vacío.
+usa un volumen persistente; al iniciar, el backend aplica las migraciones Flyway antes de validar el esquema.
 Puedes ajustar los puertos publicados con `FRONTEND_PORT`, `BACKEND_PORT` y `POSTGRES_PORT` en tu
 `.env` local. Los valores predeterminados están en [`.env.example`](.env.example).
 Para arrancar únicamente la API y PostgreSQL, ejecuta `docker compose up --build backend`.
@@ -55,7 +81,7 @@ PWD="$(python3 -c 'import os, unicodedata; print(unicodedata.normalize("NFC", os
 
 ## Ejecutar en local
 
-Necesitas Java 17 o superior, Maven y la base de datos creada. Los pasos de la base están en `db/README.md`.
+Necesitas Java 17 o superior, Maven y una base PostgreSQL disponible. Flyway crea y actualiza el esquema al iniciar la API; los pasos detallados están en `db/README.md`.
 
 1. Copia `.env.example` como `.env` y completa sus datos.
 2. Levanta la API:
@@ -74,6 +100,8 @@ mvn spring-boot:run
 | `FARMARED_JWT_CLAVE` | Clave para firmar los tokens, de 32 caracteres o más | Obligatoria |
 | `FARMARED_ADMIN_USUARIO` | Usuario del administrador inicial | Obligatoria la primera vez |
 | `FARMARED_ADMIN_CONTRASENA` | Su contraseña, de 8 caracteres o más | Obligatoria la primera vez |
+| `FARMARED_FLYWAY_BASELINE_ON_MIGRATE` | Permite adoptar una base preexistente sin historial Flyway | `false` |
+| `FARMARED_FLYWAY_BASELINE_VERSION` | Versión del esquema preexistente que se registra al adoptar | `2` |
 | `FARMARED_PUERTO` | Puerto de la API | `8080` |
 | `FARMARED_CORS_ORIGENES` | Orígenes del frontend, separados por coma | `http://localhost:4200` |
 
@@ -107,9 +135,11 @@ El mínimo se revisa en cada paquete de esas dos capas. Quedan fuera del cálcul
 `VentaPostgresTest` conserva la activación `FARMARED_KAN49_POSTGRES` y también acepta
 `FARMARED_KAN53_POSTGRES`. Sin URL explícita, usa la base descartable histórica `farmared_kan49_test` en el puerto 5434.
 `TrasladoRepositoryPostgresTest` conserva `FARMARED_REPORTES_POSTGRES` y su destino histórico `farmared` en 5434.
+Los comandos siguientes preparan una base nueva mediante Flyway. Si el volumen de pruebas ya tiene el esquema actual creado antes de Flyway, actívalo por primera vez con `FARMARED_FLYWAY_BASELINE_ON_MIGRATE=true` y `FARMARED_FLYWAY_BASELINE_VERSION=2`; no vuelvas a cargar datos de ejemplo que ya existan.
 
 ```bash
-POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas up -d --wait db
+POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas up -d --build --wait backend
+POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas exec -T db psql -U farmared -d farmared_kan49_test -v ON_ERROR_STOP=1 < db/02_datos_ejemplo.sql
 FARMARED_KAN49_POSTGRES=true mvn verify
 POSTGRES_DB=farmared_kan49_test POSTGRES_PORT=5434 docker compose -p farmared-kan49-pruebas down
 ```
@@ -119,7 +149,8 @@ es `farmared_kan49_test` o `farmared_kan53_test` y verifican que la conexión co
 conservan su interruptor y destino; `FARMARED_KAN53_DB_URL` permite apuntarlas también a la instancia aislada.
 
 ```bash
-POSTGRES_DB=farmared_kan53_test POSTGRES_PORT=5437 docker-compose -p farmared-kan53 up -d --wait db
+POSTGRES_DB=farmared_kan53_test POSTGRES_PORT=5437 docker compose -p farmared-kan53 up -d --build --wait backend
+POSTGRES_DB=farmared_kan53_test POSTGRES_PORT=5437 docker compose -p farmared-kan53 exec -T db psql -U farmared -d farmared_kan53_test -v ON_ERROR_STOP=1 < db/02_datos_ejemplo.sql
 FARMARED_KAN53_POSTGRES=true FARMARED_REPORTES_POSTGRES=true \
 FARMARED_KAN53_DB_URL=jdbc:postgresql://localhost:5437/farmared_kan53_test mvn verify
 ```
@@ -135,7 +166,8 @@ antes de escribir y solo acepta `farmared_kan58_test`. El valor predeterminado d
 `FARMARED_KAN58_DB_URL`, `FARMARED_KAN58_DB_USUARIO` y `FARMARED_KAN58_DB_CONTRASENA`.
 
 ```bash
-POSTGRES_DB=farmared_kan58_test POSTGRES_PORT=5439 docker-compose -p farmared-kan58-test up -d --wait db
+POSTGRES_DB=farmared_kan58_test POSTGRES_PORT=5439 docker compose -p farmared-kan58-test up -d --build --wait backend
+POSTGRES_DB=farmared_kan58_test POSTGRES_PORT=5439 docker compose -p farmared-kan58-test exec -T db psql -U farmared -d farmared_kan58_test -v ON_ERROR_STOP=1 < db/02_datos_ejemplo.sql
 FARMARED_KAN58_POSTGRES=true \
 FARMARED_KAN58_DB_URL=jdbc:postgresql://localhost:5439/farmared_kan58_test \
 FARMARED_KAN58_DB_USUARIO=farmared FARMARED_KAN58_DB_CONTRASENA=farmared_dev \

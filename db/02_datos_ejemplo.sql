@@ -1,5 +1,7 @@
 -- FarmaRed: datos de ejemplo (PostgreSQL)
--- Ejecutar una sola vez, después de 01_esquema.sql. Todos los datos son ficticios.
+-- Ejecutar una sola vez, después de que Flyway y el administrador inicial hayan arrancado.
+-- Los usuarios de ejemplo empiezan en 101 para no chocar con el administrador que crea la aplicación.
+-- Todos los datos son ficticios.
 -- Las fechas se calculan desde el día en que se ejecuta, para que siempre haya
 -- lotes vencidos, por vencer y vigentes.
 
@@ -31,22 +33,22 @@ INSERT INTO producto (id, codigo, nombre, presentacion, precio, categoria, requi
     (11, 'MED-011', 'Alcohol en gel', 'Frasco de 250 ml', 18.00, 'Higiene', FALSE, 10, TRUE),
     (12, 'MED-012', 'Jarabe para la tos', 'Frasco de 120 ml', 30.00, 'Respiratorios', FALSE, 5, FALSE);
 
--- El administrador general no va aquí: lo crea la aplicación al arrancar (HU-01).
+-- El administrador general lo crea la aplicación al arrancar (HU-01).
 -- Todos usan la contraseña de prueba indicada en db/README.md
 INSERT INTO usuario (id, nombre_completo, nombre_usuario, contrasena_cifrada, rol, activo, sucursal_id) VALUES
-    (1, 'Ana López', 'gerente.centro', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 1),
-    (2, 'Bruno García', 'cajero.centro', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 1),
-    (3, 'Carla Méndez', 'bodeguero.centro', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 1),
-    (4, 'Diego Pérez', 'gerente.norte', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 2),
-    (5, 'Elena Ruiz', 'cajero.norte', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 2),
-    (6, 'Fabio Soto', 'bodeguero.norte', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 2),
-    (7, 'Gloria Díaz', 'gerente.sur', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 3),
-    (8, 'Hugo Castillo', 'cajero.sur', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 3),
-    (9, 'Irene Morales', 'bodeguero.sur', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 3),
-    (10, 'Jorge Reyes', 'gerente.occidente', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 4),
-    (11, 'Karla Vásquez', 'cajero.occidente', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 4),
-    (12, 'Luis Ortiz', 'bodeguero.occidente', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 4),
-    (13, 'Marta Fuentes', 'cajero.inactivo', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', FALSE, 1);
+    (101, 'Ana López', 'gerente.centro', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 1),
+    (102, 'Bruno García', 'cajero.centro', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 1),
+    (103, 'Carla Méndez', 'bodeguero.centro', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 1),
+    (104, 'Diego Pérez', 'gerente.norte', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 2),
+    (105, 'Elena Ruiz', 'cajero.norte', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 2),
+    (106, 'Fabio Soto', 'bodeguero.norte', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 2),
+    (107, 'Gloria Díaz', 'gerente.sur', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 3),
+    (108, 'Hugo Castillo', 'cajero.sur', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 3),
+    (109, 'Irene Morales', 'bodeguero.sur', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 3),
+    (110, 'Jorge Reyes', 'gerente.occidente', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'GERENTE', TRUE, 4),
+    (111, 'Karla Vásquez', 'cajero.occidente', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', TRUE, 4),
+    (112, 'Luis Ortiz', 'bodeguero.occidente', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'BODEGUERO', TRUE, 4),
+    (113, 'Marta Fuentes', 'cajero.inactivo', '$2a$10$430iixz.sbJ6yOILxGKD9OHkvSQSUdFDXlOWCKC6T4GRPczwLCYTy', 'CAJERO', FALSE, 1);
 
 -- Incluye lotes vencidos, uno agotado, y otros que vencen en 30 y en 31 días
 -- para probar los límites de la alerta (RN-16)
@@ -78,22 +80,22 @@ INSERT INTO tarjeta_afiliacion (id, activa, numero_tarjeta) VALUES
 
 -- Las ventas son de días anteriores. La 5 está anulada
 INSERT INTO venta (id, fecha_hora, subtotal, descuento, total, tarjeta_afiliacion_id, estado, cajero_id, sucursal_id) VALUES
-    (1, CURRENT_DATE - 20 + TIME '10:15', 56.00, 0.00, 56.00, NULL, 'REGISTRADA', 2, 1),
-    (2, CURRENT_DATE - 3 + TIME '09:20', 120.00, 0.00, 120.00, NULL, 'REGISTRADA', 2, 1),
-    (3, CURRENT_DATE - 3 + TIME '11:05', 96.00, 9.60, 86.40, 1, 'REGISTRADA', 2, 1),
-    (4, CURRENT_DATE - 3 + TIME '15:40', 200.00, 20.00, 180.00, 2, 'REGISTRADA', 2, 1),
-    (5, CURRENT_DATE - 3 + TIME '16:10', 22.50, 0.00, 22.50, NULL, 'ANULADA', 2, 1),
-    (6, CURRENT_DATE - 2 + TIME '10:30', 135.00, 0.00, 135.00, NULL, 'REGISTRADA', 5, 2),
-    (7, CURRENT_DATE - 2 + TIME '14:00', 72.00, 0.00, 72.00, NULL, 'REGISTRADA', 5, 2),
-    (8, CURRENT_DATE - 1 + TIME '12:25', 95.00, 0.00, 95.00, NULL, 'REGISTRADA', 8, 3),
-    (9, CURRENT_DATE - 1 + TIME '17:45', 120.00, 12.00, 108.00, 1, 'REGISTRADA', 11, 4);
+    (1, CURRENT_DATE - 20 + TIME '10:15', 56.00, 0.00, 56.00, NULL, 'REGISTRADA', 102, 1),
+    (2, CURRENT_DATE - 3 + TIME '09:20', 120.00, 0.00, 120.00, NULL, 'REGISTRADA', 102, 1),
+    (3, CURRENT_DATE - 3 + TIME '11:05', 96.00, 9.60, 86.40, 1, 'REGISTRADA', 102, 1),
+    (4, CURRENT_DATE - 3 + TIME '15:40', 200.00, 20.00, 180.00, 2, 'REGISTRADA', 102, 1),
+    (5, CURRENT_DATE - 3 + TIME '16:10', 22.50, 0.00, 22.50, NULL, 'ANULADA', 102, 1),
+    (6, CURRENT_DATE - 2 + TIME '10:30', 135.00, 0.00, 135.00, NULL, 'REGISTRADA', 105, 2),
+    (7, CURRENT_DATE - 2 + TIME '14:00', 72.00, 0.00, 72.00, NULL, 'REGISTRADA', 105, 2),
+    (8, CURRENT_DATE - 1 + TIME '12:25', 95.00, 0.00, 95.00, NULL, 'REGISTRADA', 108, 3),
+    (9, CURRENT_DATE - 1 + TIME '17:45', 120.00, 12.00, 108.00, 1, 'REGISTRADA', 111, 4);
 
 INSERT INTO receta (venta_id, numero_colegiado, nombre_paciente) VALUES
     (3, '12345', 'Paciente Ejemplo Uno'),
     (6, '23456', 'Paciente Ejemplo Dos');
 
 INSERT INTO anulacion (venta_id, motivo, fecha_hora, gerente_id) VALUES
-    (5, 'El cliente se equivocó de producto', CURRENT_DATE - 3 + TIME '16:25', 1);
+    (5, 'El cliente se equivocó de producto', CURRENT_DATE - 3 + TIME '16:25', 101);
 
 -- La venta 1 conserva el precio anterior del paracetamol
 INSERT INTO detalle_venta (id, venta_id, producto_id, cantidad, precio_unitario) VALUES
@@ -133,26 +135,26 @@ INSERT INTO traslado (id, cantidad, estado, motivo_rechazo, producto_id, origen_
     (5, 35, 'RECHAZADO', 'Es casi toda la existencia de la sucursal', 4, 1, 2);
 
 INSERT INTO cambio_estado_traslado (id, traslado_id, estado, fecha_hora, responsable_id) VALUES
-    (1, 1, 'SOLICITADO', CURRENT_DATE - 6 + TIME '09:00', 10),
-    (2, 1, 'APROBADO', CURRENT_DATE - 5 + TIME '10:00', 4),
-    (3, 1, 'ENVIADO', CURRENT_DATE - 4 + TIME '11:00', 6),
-    (4, 1, 'RECIBIDO', CURRENT_DATE - 3 + TIME '15:00', 12),
-    (5, 2, 'SOLICITADO', CURRENT_DATE - 1 + TIME '09:30', 1),
-    (6, 3, 'SOLICITADO', CURRENT_DATE - 2 + TIME '08:45', 1),
-    (7, 3, 'APROBADO', CURRENT_DATE - 1 + TIME '10:20', 7),
-    (8, 4, 'SOLICITADO', CURRENT_DATE - 4 + TIME '09:10', 7),
-    (9, 4, 'APROBADO', CURRENT_DATE - 3 + TIME '09:50', 4),
-    (10, 4, 'ENVIADO', CURRENT_DATE - 1 + TIME '13:15', 6),
-    (11, 5, 'SOLICITADO', CURRENT_DATE - 2 + TIME '11:30', 4),
-    (12, 5, 'RECHAZADO', CURRENT_DATE - 1 + TIME '08:30', 1);
+    (1, 1, 'SOLICITADO', CURRENT_DATE - 6 + TIME '09:00', 110),
+    (2, 1, 'APROBADO', CURRENT_DATE - 5 + TIME '10:00', 104),
+    (3, 1, 'ENVIADO', CURRENT_DATE - 4 + TIME '11:00', 106),
+    (4, 1, 'RECIBIDO', CURRENT_DATE - 3 + TIME '15:00', 112),
+    (5, 2, 'SOLICITADO', CURRENT_DATE - 1 + TIME '09:30', 101),
+    (6, 3, 'SOLICITADO', CURRENT_DATE - 2 + TIME '08:45', 101),
+    (7, 3, 'APROBADO', CURRENT_DATE - 1 + TIME '10:20', 107),
+    (8, 4, 'SOLICITADO', CURRENT_DATE - 4 + TIME '09:10', 107),
+    (9, 4, 'APROBADO', CURRENT_DATE - 3 + TIME '09:50', 104),
+    (10, 4, 'ENVIADO', CURRENT_DATE - 1 + TIME '13:15', 106),
+    (11, 5, 'SOLICITADO', CURRENT_DATE - 2 + TIME '11:30', 104),
+    (12, 5, 'RECHAZADO', CURRENT_DATE - 1 + TIME '08:30', 101);
 
 INSERT INTO traslado_lote (traslado_id, lote_origen_id, lote_destino_id, cantidad) VALUES
     (1, 11, 18, 20);
 
 -- El primero cuadra; al segundo le faltan Q7.00
 INSERT INTO cierre_turno (id, fecha, efectivo_declarado, total_vendido, cajero_id, sucursal_id) VALUES
-    (1, CURRENT_DATE - 3, 386.40, 386.40, 2, 1),
-    (2, CURRENT_DATE - 2, 200.00, 207.00, 5, 2);
+    (1, CURRENT_DATE - 3, 386.40, 386.40, 102, 1),
+    (2, CURRENT_DATE - 2, 200.00, 207.00, 105, 2);
 
 -- Los próximos registros continúan después de los de ejemplo
 SELECT setval(pg_get_serial_sequence('sucursal', 'id'), (SELECT MAX(id) FROM sucursal));
