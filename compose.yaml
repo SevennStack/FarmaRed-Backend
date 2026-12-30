@@ -9,8 +9,6 @@ services:
       - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - farmared-db:/var/lib/postgresql/data
-      - ./db/01_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
-      - ./db/02_datos_ejemplo.sql:/docker-entrypoint-initdb.d/02_datos_ejemplo.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
@@ -28,6 +26,8 @@ services:
       FARMARED_ADMIN_USUARIO: ${FARMARED_ADMIN_USUARIO:-admin}
       FARMARED_ADMIN_CONTRASENA: ${FARMARED_ADMIN_CONTRASENA:-Admin-2026}
       FARMARED_CORS_ORIGENES: ${FARMARED_CORS_ORIGENES:-http://localhost:4200}
+      FARMARED_FLYWAY_BASELINE_ON_MIGRATE: ${FARMARED_FLYWAY_BASELINE_ON_MIGRATE:-false}
+      FARMARED_FLYWAY_BASELINE_VERSION: ${FARMARED_FLYWAY_BASELINE_VERSION:-2}
     ports:
       - '${BACKEND_PORT:-8080}:8080'
     depends_on:
